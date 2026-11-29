@@ -22,7 +22,7 @@ browser's own report of which tab the message came from (`sender.origin`, `sende
 
 > You can lie about your name on the note. You cannot lie about which door it came under.
 
-The bridge is also only *registered* on origins the user has granted, so an unknown site has no door
+The gateway is also only *registered* on origins the user has granted, so an unknown site has no door
 to slide a note under in the first place.
 
 ---
@@ -37,9 +37,11 @@ extension or not. What the design bounds is the **blast radius into the user's o
 
 - capabilities are frozen at connect time
 - any escalation reopens the consent window — a real browser window, not something the page draws
-- write actions require confirmation
+- the extension only acts on hostnames the user allowed, within the site policy's grades and caps
+- in R1 nothing is ever submitted: the user clicks the site's own Post button
+- from R2, a submit needs a signed approval for exactly that text and destination (§7)
 - quotas cap volume
-- `net.send` can only reach the app's own origin
+- there is no general fetch an app could use to reach other sites
 
 The attacker can abuse that app. It cannot pivot to your exchange account in another tab.
 
@@ -57,12 +59,13 @@ The defences, in order:
 
 - The **hard blocklist** puts banking and auth domains permanently out of reach — even for the
   distributor, even for an administrator.
-- **`page.read` and `page.click` are separate capabilities.** You can grant reading forever without
-  ever granting clicking.
+- **`page.read`, `page.fill` and `page.submit` are separate capabilities.** You can grant reading
+  forever without ever granting filling or submitting.
 - The **`fieldKey` rule** means even a granted click can only hit elements an adapter classified as
   a form field. A "Confirm Trade" button is unreachable unless an adapter explicitly declared it.
-- **Click classification** puts anything that commits — Submit, Confirm, Buy, Pay, Send — behind a
-  human confirmation at every autonomy level.
+- **Click classification** means anything that commits (Submit, Confirm, Buy, Pay, Send) is
+  clicked only for an item with a valid approval, and only if an adapter declared it. Unclassified
+  buttons are never clicked.
 - **Quotas** cap volume.
 - The **audit log** gives after-the-fact accountability.
 
@@ -115,6 +118,59 @@ Same principle as showing the origin rather than the app-supplied name in the co
 
 ---
 
+## 7. Forged or replayed approvals (from R2)
+
+G2 lets the extension click Post for an item the user approved in `ext.competer.xyz` or in the
+Telegram Mini App. Attacks: a script on a page invents an approval; an old approval is replayed on a
+different thread; the text is swapped after approval.
+
+**Defence.**
+- **Signatures.** Approvals are signed by the panel server with a key whose public half is pinned in
+  the extension. A page cannot mint one.
+- **Binding.** Each approval covers `sha256(text)`, the destination (hostname plus subreddit or
+  thread), the user and a time window. The extension fills, reads the box back, compares the hash and
+  reads the destination from the live page before it clicks.
+- **Damage limits.** The visible queue with a cancel window, per-site and daily caps, stop on the
+  first error, the kill switch and the audit log.
+
+**Residual risk, accepted and documented:** anyone who holds the user's CompeteR session (stolen
+password, phishing, malware copying browser cookies, an XSS bug in the panel) can approve real posts.
+The optional "approve only in Telegram" setting closes most of that gap, because Mini App approvals
+are authenticated by Telegram, not by the browser session. A chat reply such as "ok" is never an
+approval: messages can be forwarded, spoofed and read on a lock screen.
+
+---
+
+## 8. Platform account bans
+
+Not an attack on the extension, but a real harm to its user: a community bans the account for
+self-promotion, or a platform restricts it for automation.
+
+**Defence.**
+- Native providers (LinkedIn, Telegram, Instagram, WhatsApp, X, Facebook) are **G0** and have no
+  adapter before R3; CompeteR reaches them natively.
+- **G1 by default** elsewhere: a person reads the community's rules (shown by the adapter) and clicks
+  Post.
+- Per-site `dailyCap` and `minSpacingSeconds`; the live policy can tighten them for everyone at once
+  when a removal pattern shows up in user reports.
+- The "never" list: no vote requests, no account pools, no auto-joining.
+
+---
+
+## 9. Other people's data
+
+The agent reads pages that contain other people's words and names: thread text, usernames, rules
+written by moderators.
+
+**Defence.**
+- Data leaves the browser only on a user action, only to the app tab that asked, and only what the
+  feature needs (the thread and the rules, to draft a reply).
+- No background collection, no browsing history, no reading of hostnames the user hasn't allowed.
+- Retention limits and the declared data types are in [../PRIVACY.md](../PRIVACY.md) and in the
+  Firefox manifest (`data_collection_permissions`).
+
+---
+
 ## Why page-side checks are conveniences, never guarantees
 
 Any SDK runs *inside* the web page. Content scripts run *inside the page's tab*. Anything living in
@@ -133,15 +189,15 @@ somewhere the user cannot reach — here, the background service worker.
 
 ## Why permissions must never be combined loosely
 
-Several parties have an opinion on whether an action is allowed: the distributor's registry ceiling,
-the user, the app, and possibly an administrator. Rather than reconciling them cleverly, **always
+Several parties have an opinion on whether an action is allowed: the bundled site policy, the live
+site policy, the user, and the app. Rather than reconciling them cleverly, **always
 take the most restrictive answer.**
 
 - If any one says no → no.
 - If one says "ask first" and another says "just do it" → ask first.
 
 There is deliberately **no code path that can relax a decision**, because that is exactly where
-privilege-escalation bugs live. Two small functions — `intersect` and `strictest` — are the only
+privilege-escalation bugs live. Two small functions, `intersect` and `min`, are the only
 code permitted to combine permissions, and both can only narrow.
 
 Three ways this goes wrong in practice, all of which produce a *false* security guarantee (the UI
@@ -150,7 +206,7 @@ still says "protected" while an app holds a permission nobody granted):
 | Failure | Consequence |
 |---|---|
 | `union` written where `intersect` was meant | The extension reads an unrelated site because of a one-line typo |
-| Tier ordering reversed, so `strictest("auto","confirm")` returns `"auto"` | A write executes without ever asking |
+| `max` written where `min` was meant, so a live list *raises* a site's grade | A fill or submit happens where the release said it must not |
 | A `catch` block that resolves to "allow" | **Everything** is permitted precisely when storage is broken |
 
 Hence: **any thrown error denies.** Never fail open. And the engine is unit-tested over its entire
@@ -175,7 +231,7 @@ This asks *"does the text `dl.acm.org` appear anywhere in this URL string?"*
 | `https://evil.com/page?ref=dl.acm.org` | **yes** | **no** — attacker put the trusted name in their own query string |
 | `https://dl.acm.org.evil.com/` | **yes** | **no** — attacker-controlled domain with a trusted prefix |
 
-For a citation clipper this is harmless — worst case it scrapes metadata off the wrong page. But the
+For a citation clipper this is harmless: worst case it scrapes metadata off the wrong page. But the
 moment the same check decides *"is this a domain the extension may act on"*, **any attacker can
 allowlist themselves by appending `?x=trusted.com` to their URL.**
 

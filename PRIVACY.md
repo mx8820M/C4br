@@ -1,0 +1,53 @@
+# Privacy policy: C4br browser extension and ext.competer.xyz
+
+> **Draft for legal review, 2026-11-29.** This file is the source text; the published version lives
+> on the public website (`competer.xyz/privacy`). Placeholders are marked ⟨…⟩.
+
+**Who we are.** C4br is the browser extension of CompeteR, operated by ⟨legal entity, address,
+contact email⟩. The extension's code is open source in this repository.
+
+## What the extension does
+
+It helps you publish your own content on websites you choose. It fills in drafts you approved in
+CompeteR, only on the hostnames you allowed in your browser, and keeps a log of everything it did.
+
+## What data it handles
+
+| Data | When | Where it goes | Why |
+|---|---|---|---|
+| **Your settings, allowed hostnames, limits and audit log** | always | **stays in your browser** (`browser.storage`) | to enforce your rules and show you what happened |
+| **Page content of a page you chose**: the text of a thread, a community's rules, the fields and character limits of a form | only when you start an action such as "Open and prefill" on an allowed hostname | to your signed-in CompeteR account at `ext.competer.xyz`, in the tab where you started it | to draft text that fits that place, and to fill it in |
+| **The text it filled in, and the result** | on each action | your CompeteR account (outbound actions, activity) | so you can see and review what was placed where |
+
+The extension **never**:
+- reads hostnames you haven't allowed;
+- collects your browsing history;
+- reads or sends cookies or passwords;
+- sells data or uses it for advertising;
+- sends data to anyone except your own CompeteR account.
+
+## Other people's data
+
+Pages you act on can contain other people's names and words (for example the authors of a thread).
+We send only what the feature needs to draft your text, and we keep it ⟨30 days⟩, the same limit
+CompeteR uses for matched messages. After that, only the text you wrote and its destination remain.
+
+## Your choices
+
+- **Allow or revoke** any hostname in your browser's extension settings at any time.
+- **Turn everything off** with the extension's kill switch.
+- **Decline the data permission:** Firefox shows its own consent dialog the first time a feature
+  needs to send page content. If you decline, the extension can still be used where nothing needs
+  to be sent.
+- **See, export or delete your data** in CompeteR's settings, or by writing to ⟨contact email⟩.
+  Deleting your CompeteR account deletes the panel's data about you.
+
+## Legal basis (EU/EEA)
+
+⟨To be confirmed by counsel: performance of the contract for your own data; legitimate interest,
+with minimization, for the limited third-party content needed to draft a reply.⟩
+
+## Changes
+
+Changes to this policy are versioned in the public repository and announced in the extension's
+release notes.

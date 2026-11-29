@@ -1,258 +1,219 @@
-# A multipurpose, permission-scoped browser extension framework
+# C4br: a permission-scoped browser extension for CompeteR
+
+**Plan version 3, 2026-11-29.** It replaces the first plan, which was written for CompeteR-Jobs.
+The decisions and the questions behind them are logged in
+[planning/2026-11-29-questions.md](planning/2026-11-29-questions.md).
 
 ## Context
 
-The goal is one browser extension, maintained in **one open-source repository**, that many apps can
-drive — while the end user keeps hard control over which domains it may touch and what it may do
-there. Trustworthiness is the product: the reason to use this rather than a bespoke extension per app
-is that permissions, limits, and an audit trail are enforced in one auditable place.
+C4br is **one** browser extension in **one** open-source repository. The CompeteR apps can drive
+it, and the user keeps hard control over which hostnames it may touch and what it may do there.
+Trustworthiness is the product. Permissions, limits and an audit trail are enforced in one
+auditable place, and the code is public, so the claims can be checked rather than believed.
 
-[CompeteR-Jobs/extension/](../CompeteR-Jobs/extension/) is **deprecated** once parity is reached —
-frozen, not deleted, with its useful code ported into the new repo.
+This repository holds two things:
 
-### Decisions taken
-
-| Decision | Choice |
-|---|---|
-| Repository | **An entirely new repository** — not a GitHub fork, not a branch. Seeded with refhub's source so its citation functionality keeps working, with a `NOTICE` recording the GPL-3.0 origin. **No deletion of existing features.** |
-| Control UI | Hosted on a **dedicated subdomain** (`bridge.competer.xyz`), deployed as one more service in the existing Caddy + Docker Compose setup. No app-repo changes needed. |
-| SDK / React components | **Deferred.** The panel is the first and only protocol consumer for now. |
-| App-repo changes | **All backlogged** — implement after the extension side is settled. |
-| Licensing | **GPL-3.0 throughout**, deliberately: forks must open-source, so improvements stay visible. |
-| Store listing | **Not optimizing for Chrome review yet.** Dev-mode load in Chrome; attempt a Firefox listing first. |
-| Unipile | **Explicitly out of scope.** No dependency, no account, no per-user cost. |
-| Cron / background automation | **Deferred.** |
-| App #2 | Details to come later. |
-
-### What already exists, and what gets reused
-
-**refhub (GPL-3.0), seeded into the new repo:** ~2,450 lines of vanilla JS ES modules, MV3, no build
-tooling (`cp -r src dist`), no TypeScript, no tests. A citation clipper. **It keeps working.** Its
-`translators/` directory is the seed of the adapter idea; `scripts/build.mjs`'s build-time config
-templating with an `allowCustomUrls` production lock is a pattern worth generalizing.
-
-**Ported from [CompeteR-Jobs/extension/](../CompeteR-Jobs/extension/) (WXT + TypeScript):**
-
-| Asset | Location | Use |
+| Part | What it is | Where |
 |---|---|---|
-| `inferLabel()` — accessible-name resolution | [utils/fields.ts:29-58](../CompeteR-Jobs/extension/utils/fields.ts#L29-L58) | Question extraction. The best code in either repo. |
-| `detectFields()` | [utils/fields.ts:60-80](../CompeteR-Jobs/extension/utils/fields.ts#L60-L80) | **Seed of the generic ATS adapter** — already finds textareas and question-like inputs on any page |
-| `setFieldValue()` — framework-safe fill | [utils/fields.ts:83-92](../CompeteR-Jobs/extension/utils/fields.ts#L83-L92) | **Written and never imported.** Phase-2 autofill is already solved. |
-| LinkedIn card scraper | [utils/linkedin.ts](../CompeteR-Jobs/extension/utils/linkedin.ts) | Becomes a LinkedIn adapter |
-| Background RPC envelope | [utils/messages.ts](../CompeteR-Jobs/extension/utils/messages.ts) | Informs the protocol design |
+| **The extension** | WXT + TypeScript, built for Firefox and Chrome (MV3) | `extension/` |
+| **The panel, `ext.competer.xyz`** | The CompeteR module that drives the extension: outbound channels, outbound actions and approvals, live activity, admin curation, and the public site-policy endpoint | `panel/` |
 
-**Deployment conventions from [CompeteR-Jobs/deploy/](../CompeteR-Jobs/deploy/) and
-[DEPLOYMENT.md](../CompeteR-Jobs/DEPLOYMENT.md), matched exactly:** Caddy 2 with auto-HTTPS · one
-compose stack per service under `/opt/<name>/` · GitHub Actions → Docker Hub (`l1toshareip/*`) → SSH
-`docker compose pull && up -d` · Cloudflare DNS · multi-stage Next.js standalone Dockerfile running
-non-root · build-time `NEXT_PUBLIC_*` args, runtime secrets in a server-side `.env`.
+**The extension is never a prerequisite.** Every CompeteR feature keeps a manual path: copy the
+text, or open the site's own compose link. The extension saves clicks and adds checks; it never
+gates a feature.
+
+### Decisions
+
+| # | Decision |
+|---|---|
+| C1 | **Apps:** CompeteR-2 (`app.competer.xyz`) and CompeteR-TG (`tg.competer.xyz`), plus the panel itself. CompeteR-Jobs is on hold (appendix A) |
+| C2 | **Unipile is complemented, never replaced.** The extension never posts on providers CompeteR integrates natively or plans to: LinkedIn, Telegram, Instagram, and later WhatsApp, X and Facebook. On those it is read-only (G0), and only from R3 |
+| C3 | **Publication:** open source, then a Firefox listing on AMO (R1), then the Chrome Web Store (R3). See [PUBLISHING.md](PUBLISHING.md) |
+| C4 | **Grades:** G0 read · G1 prefill (the user clicks Post) · G2 approved send (from R2). See [§ Autonomy grades](#autonomy-grades) |
+| C5 | **Approvals happen in `ext.competer.xyz`**, in its web UI, which is always available. The Telegram Mini App is an optional second channel (R2) |
+| C6 | **The panel is a Next.js container** behind CompeteR's `nginx_proxy`, with the shared CompeteR login and `ext_` tables in the shared Supabase project |
+| C7 | **Names:** **gateway** (the in-tab component), **`ext.competer.xyz`** (the panel), **`c4br.v1`** (the wire channel), **`ext_panel`** (the compose service). "Bridge" is avoided: in CompeteR it means the Telegram bot container |
+| C8 | **Fresh start.** refhub's citation clipper is dropped. C4br is a new WXT project and ports only useful patterns, such as refhub's build-time config templating. GPL-3.0 by choice |
+| C9 | **Site policy:** a list bundled with each release is the ceiling. A live list from `ext.competer.xyz/api/public/site-policy` may only **block a site, lower its caps, or add recommended destinations**. Raising a limit needs a release. Users propose changes and admins approve them. *How the live list proves it is trustworthy is an open item, owned by the maintainer* |
+| C10 | **`/privacy` and `/policy` texts go on the public website**, competer.xyz. [../PRIVACY.md](../PRIVACY.md) is their source |
+| C11 | **Use cases are kept small.** R1 covers P1, P2 and P4 ([USE-CASES.md](USE-CASES.md)); dashboards and outcomes are parked in [IDEAS.md](IDEAS.md) |
+| C12 | **No cookie forwarding, no server-side use of the user's logins, no remote code** |
 
 ---
 
-## Approach: new repo, additive, nothing removed
-
-**Toolchain:** WXT with `allowJs: true` and a non-strict `tsconfig` for legacy files. This is what
-makes "keep functionality without a rewrite" work — refhub's existing `.js` modules run untouched,
-WXT takes over the MV3/Firefox dual build (replacing the hand-rolled manifest generation in
-`build.mjs`), and every *new* file is TypeScript. Migration is file-by-file and optional.
-
-### Install experience: no permission prompt at all
+## Install experience: no permission prompt at all
 
 | Manifest approach | What the user sees at install |
 |---|---|
-| `host_permissions: ["https://*/*"]` (refhub today) | "Read and change all your data on all websites" |
+| `host_permissions: ["https://*/*"]` | "Read and change all your data on all websites" |
 | `host_permissions: [<a few named sites>]` | A smaller list of those sites |
 | **`optional_host_permissions`** ← ours | **Nothing.** No permission prompt whatsoever |
 
-Prompts arrive later, **in context**, one domain at a time, when the user already understands why
-("you clicked Scan on a Greenhouse page → allow on `boards.greenhouse.io`?"). Contextual prompts
-convert far better than install-time walls of warning.
+Prompts arrive later, **in context**, one hostname at a time, when the user already understands
+why. For example: "you clicked *Open and prefill* for r/SaaS, so allow `www.reddit.com`?"
 
-The curated list of known-good sites lives in the **panel UI**, not the manifest: a "Recommended
-sites" section where each entry is a one-click enable that triggers the browser prompt for that one
-domain. Same reassurance, no scary gate, and users can still add their own.
+The curated list of recommended destinations lives in the **panel**, not in the manifest. Each
+entry is a one-click enable that triggers the browser's prompt for that one hostname.
 
-> ⚠️ **Pre-submission blocker (not now):** refhub ships
-> `host_permissions: ["https://*/*","http://*/*"]` unconditionally. The framework must ship
-> `optional_host_permissions` instead.
->
-> The citation feature then uses **`activeTab` for click-to-clip** (the clicked tab, at the moment of
-> the click — no prompt, no permanent grant). Its **background enrichment fetches of *other* pages
-> are not dropped**: they run against publisher domains the user has granted, exactly like any other
-> framework capability. Earlier drafts said enrichment "gets dropped or needs an on-demand request";
-> that is superseded by the cross-tab decision below.
+## The hostname allowlist: the headline promise
 
-### Acting across tabs — and why no cookies are involved
+> **The extension can touch only the hostnames you allowed, and nothing else.**
 
-Granted host permissions (not `activeTab`) are what the framework uses, because they allow:
+- **Matching is on the parsed hostname,** never on text. `new URL(u).hostname` is compared with
+  the allowed entry, so `https://evil.com/?q=reddit.com` and `https://reddit.com.evil.com/` never
+  match `reddit.com`. See
+  [THREAT-MODEL.md](THREAT-MODEL.md#a-pattern-worth-internalising-sloppy-matching-as-a-security-hole).
+- **The browser enforces it, not only our code.** Each hostname needs the browser's own
+  permission prompt (`optional_host_permissions`). The user can revoke it in the browser at any
+  time, and the extension asks the browser before every action.
+- **Wildcards only where the user chose them.** An entry such as `*.discourse.example.org` is
+  shown as exactly that in the panel and in the consent window.
 
-1. **Acting on any open tab** on a granted domain, in any window — the extension runs code *inside*
-   that tab, which is already logged in.
-2. **Background-fetching** a granted domain that isn't open anywhere — `fetch(url, {credentials:
-   "include"})` and **the browser attaches the user's cookies automatically**.
+## Acting across tabs, and why no cookies are involved
 
-Neither reads a cookie. Cookie *forwarding* is only needed when a **third-party server** must
-impersonate the user, which this design never does. Requires the `tabs` permission to enumerate
-targets.
+The framework uses granted host permissions rather than `activeTab`, because they allow:
 
-> Keep distinct: *acting across tabs when the user triggers it* is in scope. *Acting on a schedule
-> with nobody present* is the deferred cron question — same plumbing, different trust question.
+1. **Acting on any open tab** on an allowed hostname, in any window. The extension runs code
+   *inside* that tab, which is already logged in.
+2. **Reading a page that isn't open** on an allowed hostname. The browser attaches the user's
+   cookies itself; the extension never reads them.
 
-### Cookie forwarding: deleted, and nothing breaks
+**Cookie forwarding is out, permanently.** It is only needed when a third-party server must
+impersonate the user, and this design never does that. That is the line between C4br and
+cloud-automation tools that take the user's session cookie and act from a server.
 
-refhub has **two** PDF paths and only one uses cookies:
-
-- `uploadPdfViaBrowserFetch` (`src/js/background.js:412`) — browser fetches with
-  `credentials: "include"` (line 417), PUTs bytes straight to Drive. **No cookie access.** Already
-  the path used for Cloudflare-protected and presigned URLs, i.e. the more robust one.
-- `uploadPdfBySourceUrl` (line 475) — ships `cookie_header` to the backend so *it* can download.
-
-**Action:** make `fetchAndUploadPdf` always take the browser-fetch branch; delete
-`uploadPdfBySourceUrl`, `buildCookieHeader`, `isSessionBoundPdfUrl`, and the `cookies` permission.
-The citation PDF feature keeps working. Removed code is preserved verbatim in
-`orphaned/cookie-forwarding/` with a **`cookie_forward_rewire.md`** documenting the backend contract
-(`POST …/pdf` with `source_url` / `cookie_header` / `referer`) and the exact steps to reinstate it.
-
-> **Firefox note:** even self-distributed ("unlisted") extensions must be **signed by Mozilla** to
-> install permanently on release Firefox — unsigned builds only load temporarily via
-> `about:debugging`. Unlisted AMO signing is quick and involves no public listing.
+> Keep these apart: *acting when the user triggers it* is in scope. *Acting on a schedule* is G2
+> (R2), which needs a signed approval and an open browser, never a server holding the user's login.
 
 ---
 
 ## Architecture
 
-### The four components (README content)
+### The four components
 
-1. **The web app** (the panel, or `jobs.competer.xyz`) — an ordinary website. It *asks* for things.
-   It is never trusted.
-2. **The bridge** — a tiny piece of the extension living *inside the web app's tab*. The only door
+1. **The web app** (the panel at `ext.competer.xyz`, later `app.competer.xyz` and
+   `tg.competer.xyz`) is an ordinary website. It *asks* for things. **It is never trusted.**
+2. **The gateway** is a tiny piece of the extension *inside the web app's tab*. It is the only door
    between a website and the extension. It passes notes through and adds nothing.
-3. **The brain** (background worker) — lives outside any tab, where no website can reach it. Holds
-   every rule, checks every request, keeps the log. Nothing happens without its say-so.
-4. **The agent** — a piece of the extension living *inside the target site's tab* (Greenhouse,
-   LinkedIn). Reads the page and, later, fills fields. Does only what the brain instructs.
+3. **The brain** (background service worker) lives outside any tab, where no website can reach it.
+   It holds every rule, checks every request and keeps the log. Nothing happens without its say.
+4. **The agent** is a piece of the extension *inside the target site's tab* (a subreddit, a forum,
+   a directory form). It reads the page and fills fields, and only what the brain instructs.
 
-One sentence for a slide: **Websites ask, the brain decides, the browser confirms, the agent acts,
-everything is logged.**
+One sentence: **websites ask, the brain decides, the browser confirms, the agent acts, everything
+is logged.**
 
 ```mermaid
 flowchart LR
-    subgraph AppTab["Your app's tab — e.g. bridge.competer.xyz"]
+    subgraph AppTab["Your app's tab, e.g. ext.competer.xyz"]
         App["Web app<br/>(asks for things)"]
-        Bridge["Bridge<br/>(the only door)"]
-        App -- "postMessage" --> Bridge
+        Gateway["Gateway<br/>(the only door)"]
+        App -- "postMessage" --> Gateway
     end
 
-    subgraph Ext["Extension — no website can reach this"]
+    subgraph Ext["Extension: no website can reach this"]
         Brain["Brain<br/>rules · limits · audit log"]
         Consent["Consent window<br/>(real browser window)"]
         Brain <--> Consent
     end
 
-    subgraph Target["Target site's tab — e.g. Greenhouse"]
+    subgraph Target["Target site's tab, e.g. a subreddit"]
         Agent["Agent<br/>reads page · mints fieldKeys"]
         Page["The page"]
         Agent --> Page
     end
 
-    Bridge -- "runtime.sendMessage" --> Brain
+    Gateway -- "runtime.sendMessage" --> Brain
     Brain -- "only if every check passes" --> Agent
     Agent -- "results" --> Brain
-    Brain -- "results + audit id" --> Bridge
-    Brain -- "net.send: path only,<br/>pinned to app origin" --> AppAPI["Your app's API"]
+    Brain -- "results + audit id" --> Gateway
 ```
+
+### A prefill, end to end
 
 ```mermaid
 sequenceDiagram
     participant U as User
-    participant App as Web app
-    participant Br as Bridge
+    participant App as ext.competer.xyz
+    participant Gw as Gateway
     participant Brain as Brain
     participant Ch as Browser
-    participant Ag as Agent (Greenhouse tab)
+    participant Ag as Agent (subreddit tab)
 
-    U->>App: clicks "Scan questions"
-    App->>Br: request: page.read on greenhouse.io
-    Br->>Brain: forwards + browser-stamped origin
-    Brain->>Brain: 14-step checklist
-    alt first time on this site
-        Brain->>Ch: chrome.permissions.request
+    U->>App: clicks "Open and prefill" on an outbound action
+    App->>Gw: request: page.read + page.fill on www.reddit.com
+    Gw->>Brain: forwards + browser-stamped origin
+    Brain->>Brain: permission checklist
+    alt first time on this hostname
+        Brain->>Ch: permissions.request
         Ch->>U: browser's own prompt
         U->>Ch: Allow
     end
-    Brain->>Ag: read fields
-    Ag->>Ag: find questions + char limits, mint fieldKeys
-    Ag->>Brain: [{fieldKey, label, maxChars}]
+    Brain->>Ag: read the compose box
+    Ag->>Brain: [{fieldKey, label, maxChars, maxCharsSource}] + rules text
+    Brain->>Gw: fields and rules
+    Gw->>App: fields and rules
+    App->>Gw: page.fill(fieldKey, approved text)
+    Gw->>Brain: forwards
+    Brain->>Ag: fill, then read back
+    Ag->>Brain: filled, hash matches
     Brain->>Brain: count + log
-    Brain->>Br: results
-    Br->>App: results
-    App->>U: questions with limits
+    Brain->>Gw: done + audit id
+    U->>Ag: reads the box and clicks the site's own Post button
 ```
 
-### Transport: a postMessage bridge, not `externally_connectable`
+### Transport: a postMessage gateway, not `externally_connectable`
 
-`externally_connectable.matches` is **static in the manifest**, so using it means every new
-integrating origin requires a new extension release. The transport is therefore:
+`externally_connectable.matches` is **static in the manifest**, so every new app origin would need
+a new extension release. The transport is therefore:
 
 ```
-web page  ──window.postMessage──▶  bridge content script  ──runtime.sendMessage──▶  background
+web page  ──window.postMessage──▶  gateway content script  ──runtime.sendMessage──▶  background
 ```
 
-with the bridge registered **at runtime** via `scripting.registerContentScripts()` after the user
-grants host permission through `chrome.permissions.request()`.
-
-This is also the security story: Chrome's own per-origin permission prompt becomes the outermost
-enforcement layer, so "it cannot touch a domain you didn't approve" is a claim the browser backs.
-The first consumer is the panel — the protocol is dogfooded against your own UI before any third
-party sees it.
+The gateway is registered **at runtime** with `scripting.registerContentScripts()`, after the user
+grants that app's origin through `permissions.request()`. The browser's own per-origin prompt
+becomes the outermost enforcement layer.
 
 ### Repo layout
 
 ```
-<new-repo>/                            GPL-3.0
-├─ LICENSE.md · NOTICE                 NOTICE: "Contains code derived from refhub-extensions (GPL-3.0)"
-├─ README.md                           four components + both Mermaid diagrams
-├─ src/                                ← refhub's existing code. UNTOUCHED, still works.
-│  ├─ js/background.js                 (citation clipper — cookie path removed, rest left alone)
-│  └─ js/translators/                  (scholarly adapters — left alone, ported later)
-├─ framework/                          ← all new extension work, TypeScript
+c4br/                                  GPL-3.0
+├─ LICENSE · README.md · PRIVACY.md · SECURITY.md · CONTRIBUTING.md
+├─ extension/                          WXT + TypeScript
 │  ├─ entrypoints/
 │  │  ├─ background/                   router · sessions · policy · sole network egress
-│  │  ├─ bridge.content.ts             DYNAMIC — injected only into granted app origins
-│  │  ├─ agent.content.ts              DYNAMIC — injected only into granted target hosts
-│  │  ├─ consent/                      real extension window — anti-clickjacking
-│  │  └─ popup/                        status · kill switch · Diagnostics (always local)
+│  │  ├─ gateway.content.ts            DYNAMIC: injected only into granted app origins
+│  │  ├─ agent.content.ts              DYNAMIC: injected only into allowed target hostnames
+│  │  ├─ consent/                      real extension window (anti-clickjacking)
+│  │  └─ popup/                        status · kill switch · activity view
 │  ├─ core/
-│  │  ├─ protocol/                     envelope, capabilities, zod schemas — a LEAF, write first
-│  │  ├─ policy/                       evaluate · grants · limits · blocklist · classify
+│  │  ├─ protocol/                     envelope, capabilities, zod schemas: a LEAF, written first
+│  │  ├─ policy/                       evaluate · grants · limits · site policy · classify
 │  │  ├─ storage/                      versioned schema + migrations + write mutex
 │  │  ├─ audit/                        capped ring buffer
 │  │  └─ adapters/                     registry + sites/ + fixtures/
-├─ panel/                              ← control panel (Next.js + Mantine, matches your apps)
-│  ├─ Dockerfile                       same multi-stage standalone pattern as CompeteR-Jobs
+│  └─ site-policy.json                 the bundled ceiling (C9)
+├─ panel/                              ext.competer.xyz: Next.js 14 + Mantine v7, like the CompeteR apps
+│  ├─ Dockerfile                       multi-stage standalone, non-root
 │  └─ src/
-├─ orphaned/cookie-forwarding/         removed code + cookie_forward_rewire.md
-├─ deploy/                             compose + Caddy
+├─ supabase/migrations/                ext_ tables, applied by hand (§ Database)
+├─ deploy/                             compose snippet + nginx server block template
 └─ .github/workflows/                  ci.yml · deploy.yml · release.yml
 ```
 
 ### Wire protocol
 
-Two programs sharing no memory, exchanging plain data. The **envelope** is the standard wrapper; the
-**payload** is the content.
-
 ```ts
-export const CHANNEL = "bridge.v1";
+export const CHANNEL = "c4br.v1";
 
 export type Capability =
-  | "page.read"      // extract structured data — read-only
-  | "page.fill"      // set a form field value — never submits
-  | "page.click"     // activate an element — see classification
-  | "page.navigate"  // open or navigate a tab
-  | "net.send";      // post results back to the app's own API
+  | "page.read"      // extract structured data, read-only           (G0)
+  | "page.fill"      // set a field value, never submits             (G1)
+  | "page.submit"    // click an adapter-declared submit button      (G2, from R2)
+  | "page.navigate"; // open or focus a tab on an allowed hostname
 
-export type Tier = "auto" | "confirm" | "draft-only";
-export type Autonomy = "low" | "high";
+export type Grade = 0 | 1 | 2;
 
 interface Envelope {
   channel: typeof CHANNEL;
@@ -264,16 +225,16 @@ interface Envelope {
 export interface Request<P> extends Envelope {
   dir: "p2e";
   kind: string;
-  appId: string;               // CLAIMED — must be verified against sender origin
+  appId: string;               // CLAIMED: verified against the sender's origin
   sessionId?: string;
   nonce: string;
   payload: P;                  // EVERY field here is attacker-controlled
 }
 
 export interface DetectedField {
-  fieldKey: string;            // opaque handle — NEVER a selector
+  fieldKey: string;            // opaque handle, NEVER a selector
   label: string;
-  kind: "textarea" | "text" | "select" | "checkbox" | "radio";
+  kind: "textarea" | "text" | "contenteditable" | "select";
   required: boolean;
   maxChars: number | null;
   maxWords: number | null;
@@ -281,21 +242,26 @@ export interface DetectedField {
 }
 ```
 
+`net.send` from the first plan is **deferred**. It was a way for the background to post results to
+the app's own API (path only, pinned to the app's origin) when no app tab is open. In R1 every
+request starts in an open app tab, so the page saves results through its own session. It may
+return in R2 for reporting scheduled G2 sends.
+
 ### Three load-bearing security rules
 
-**1. Origin is never read from the payload.** The bridge validates
-`event.source === window && event.origin === location.origin`; the background derives the true origin
-from `sender.origin` / `sender.tab.id`. An app cannot claim to be someone else because it never gets
-to state who it is.
+**1. Origin is never read from the payload.** The gateway checks
+`event.source === window && event.origin === location.origin`. The background takes the true
+origin from `sender.origin` / `sender.tab.id`. An app cannot claim to be someone else, because it
+never gets to state who it is.
 
-**2. No CSS selectors on the wire — ever.** The app receives an opaque `fieldKey`; `page.fill` and
-`page.click` accept only a `fieldKey` an adapter itself minted. The agent holds the
+**2. No CSS selectors on the wire, ever.** The app receives an opaque `fieldKey`. `page.fill` and
+`page.submit` accept only a key an adapter itself minted, and the agent holds the
 `Map<fieldKey, WeakRef<Element>>` per tab. A compromised app can only aim at elements an adapter
-already classified — Submit and "Confirm Trade" are unreachable. **If you ever add
-`page.click.selector`, that is the moment this becomes a bot.**
+already classified. **If you ever add a selector parameter, that is the moment this becomes a
+bot.**
 
-**3. `net.send` takes a `path`, never a URL.** The base is pinned to the app's registered origin at
-handshake. Without this you have shipped a general-purpose CORS bypass.
+**3. No general fetch for pages.** The extension never fetches an arbitrary URL on an app's
+behalf. Otherwise it would be a general-purpose CORS bypass.
 
 ---
 
@@ -303,9 +269,9 @@ handshake. Without this you have shipped a general-purpose CORS bypass.
 
 Enforcement lives **entirely in the background worker**. Content scripts and page-side code can be
 tampered with by whatever compromised the page, so any check there is a UX convenience, never a
-guarantee. *If the page-side enforces a limit and the background doesn't, the limit does not exist.*
+guarantee.
 
-Deny-fast, every action, no exceptions. **Any thrown error → deny. Never fail open.**
+Deny fast, every action, no exceptions. **Any thrown error means deny. Never fail open.**
 
 ```
  1. settings.enabled                                 -> KILL_SWITCH
@@ -314,401 +280,303 @@ Deny-fast, every action, no exceptions. **Any thrown error → deny. Never fail 
  4. session live + belongs to the REQUESTING tab     -> SESSION_*
  5. registry ceiling allows capability               -> CAPABILITY_DENIED
  6. user grant includes capability                   -> CAPABILITY_DENIED
- 7. hard + admin blocklist on TARGET host            -> HOST_BLOCKLISTED
- 8. TARGET host in effective.hosts                   -> HOST_DENIED
- 9. chrome.permissions.contains({origins:[target]})  -> BROWSER_PERMISSION_MISSING
+ 7. site policy: TARGET hostname blocked?            -> HOST_BLOCKED
+ 8. TARGET hostname in the user's allowlist          -> HOST_DENIED
+ 9. permissions.contains({origins:[target]})         -> BROWSER_PERMISSION_MISSING
 10. TARGET tab in scope                              -> TAB_OUT_OF_SCOPE
-11. for page.click: classify target -> committing?   -> always needs confirmation
-12. limits.check(appId, key, threadId)               -> LIMIT_EXCEEDED / COOLDOWN
-13. tier + autonomy: auto -> run | confirm -> prompt | draft-only -> proposal
+11. grade needed <= min(site maxGrade, user maxGrade) -> GRADE_TOO_HIGH
+12. limits.check(hostname, action)                   -> LIMIT_EXCEEDED / COOLDOWN
+13. G2 only: approval signature, text hash, destination, window   -> APPROVAL_INVALID
 14. execute, then limits.commit() + audit.append()
 ```
 
-**Two different tabs, deliberately.** The **requesting tab** (step 4) is where the app and bridge
-live — binding the session there answers *"is this really the app that opened this session?"* The
-**target tab** (steps 8-10) is where the action happens, and may be **any tab on a granted domain,
-in any window**. Tab scope is a user setting: *any granted tab anywhere* (default) / *this window
-only* / *an explicit tab group* / *active tab only*.
+- **Two different tabs, deliberately.** The **requesting tab** (step 4) is where the app and the
+  gateway live. Binding the session there answers *"is this really the app that opened this
+  session?"* The **target tab** (steps 8–10) is where the action happens, and it may be any tab on
+  an allowed hostname.
+- **Step 9 is not redundant with step 8.** The user can revoke a permission in the browser at any
+  time without touching our storage. Always ask the browser.
+- **Counters increment on success (14); cooldowns stamp on attempt (12).**
+- **Merge rule:** `hosts = intersect(...)`, `grade = min(...)`, `cap = min(...)`. Write
+  `intersect` and `min` as the *only* combiners; no code path may union or relax.
+- **Tested exhaustively.** The engine is a handful of pure functions with an enumerable input
+  space. Test every combination, plus a property test: **for any inputs, the effective grant is a
+  subset of the user's grant.**
 
-Three details that are easy — and expensive — to get wrong:
+### Site policy (C9)
 
-- **Step 9 is not redundant with step 8.** A user can revoke a host permission from
-  `chrome://extensions` at any time without touching your storage. Always ask the browser.
-- **Counters increment on *success* (14); cooldowns stamp on *attempt* (12).** A failed action
-  doesn't burn quota, but it does start the cooldown, so failures can't be retried free in a loop.
-- **Merge rule:** `hosts = intersect(...)`, `tier = strictest(...)`, `max = min(...)`. Write
-  `intersect` and `strictest` as the *only* mutators — no code path may union or relax.
-
-**Why this component is tested exhaustively** — a bug here is not an inconvenience, it is a false
-security guarantee: the UI still says "protected" while an app quietly holds a permission the user
-never granted. Three real failure shapes: *the wrong set operation* (`union` where `intersect` was
-meant → the extension reads Gmail because of a typo), *the wrong ordering*
-(`strictest("auto","confirm")` returning `"auto"` → a write executes without asking), and *failing
-open* (a storage error mid-evaluation resolving to "allow"). The engine is a handful of pure
-functions with an enumerable input space, so test every combination, plus one property test for the
-invariant that matters most: **for any inputs, the effective grant ⊆ the user's grant.**
-
-### Three domain lists, three owners
-
-| List | Owner | Effect | Where it lives |
+| Layer | Who sets it | May it loosen? | Where it lives |
 |---|---|---|---|
-| **Hard blocklist** — `chrome://*`, `chrome-extension://*`, `about:*`, `file://*`, `accounts.google.com`, `login.microsoftonline.com`, password managers, banking/gov | compiled in; nobody overrides | remove only | `core/policy/blocklist.ts` |
-| **Admin blocklist** — competitors, anything the official build must never touch | you, via the panel's Admin UI | remove only | fetched as signed data; bundled snapshot as fail-safe fallback |
-| **User allowlist** — sites the user granted via the browser prompt | the user | **the only list that adds** | `chrome.permissions` + `sc.grants` |
+| **Hard blocklist:** non-web schemes (`about:`, `chrome:`, `moz-extension:`, `file:` …), identity-provider sign-in pages, payment, password managers, extension stores, government suffixes (`*.gov` …). Banks can't be listed one by one: they are protected by the allowlist itself plus live blocks | compiled in | never | `core/policy/blocklist.ts` |
+| **Bundled site policy:** per hostname, `maxGrade`, `dailyCap`, `minSpacingSeconds`, notes | each release, reviewed in this public repo | it *is* the ceiling | `extension/site-policy.json` |
+| **Live site policy:** blocked hostnames, lower caps, recommended destinations | admins in the panel, from user proposals | **no**: tighten-only | `ext.competer.xyz/api/public/site-policy` |
+| **User settings:** the hostname allowlist, the user's own stricter caps | the user | only within the layers above | browser permissions + `chrome.storage` |
 
-`effective.hosts = userAllowlist − adminBlocklist − hardBlocklist`. **An administrator can only ever
-remove access, never grant it.** Only the user grants, and only through the browser's own prompt.
-Because the repo is open source, the admin list binds the *official distributed build* — that is the
-promise being made, and it's the right one.
+- **Effective policy:** `min(bundled, live, user)` for every number, `blocked = any layer blocks`,
+  and `allowed = userAllowlist − blocked`.
+- **Remote data can only shrink** what the extension does. A forged or broken live list can at
+  worst block things. A live entry that tries to raise a value is ignored and logged.
+- **Recommended destinations grant nothing by themselves.** They are suggestions in the panel; the
+  user still allows each hostname through the browser's prompt.
+- **Fetching:** at startup and every 6 hours via `alarms`, validated with zod. A failed fetch keeps
+  the last good copy, then falls back to the bundled list alone.
+- **Open item:** how the live list proves it is trustworthy (C9). Until then, admins publish only
+  tighten-only changes, so the worst case is over-blocking.
 
-Admin blocklist mechanics: the panel exposes an Admin UI (CRUD over a `blocked_hosts` list, same
-Mantine pattern as `BlocklistAdmin()` in CompeteR-Jobs); the panel serves it as a signed JSON
-document at `/api/policy/blocklist`; the extension fetches on startup and every 6h via
-`chrome.alarms`, verifies the signature, stores it under `sc.adminBlocklist`. A fetch failure keeps
-the last good copy, falling back to the bundled snapshot. Remote data may **shrink** what the
-extension does; it can never **expand** what the browser permits.
+**Default grades in the bundled policy (R1):**
 
-### Click classification and autonomy grades
-
-What makes `page.click` safe enough to ship. Every clickable target is classified into one of two
-classes, and the class determines what autonomy can do with it:
-
-| Class | Examples (classification is multi-language) | Rule |
+| Hostnames | maxGrade | Why |
 |---|---|---|
-| **Committing** | Submit · Confirm · Delete · Book · Buy · Pay · Send · Apply · Accept<br/>*Absenden · Bestätigen · Löschen · Senden · Buchen* | **Never autonomous at any grade.** Always a human confirmation. |
-| **Navigational** | Next · Next Page · Continue · Preview · Show more · Expand<br/>*Weiter · Nächste · Vorschau* | Governed by the autonomy grade |
+| `www.reddit.com`, `old.reddit.com` | G1 | Self-promotion rules differ per subreddit; automated posting risks bans |
+| `www.producthunt.com` | G1 | Comments and discussions only; never vote requests |
+| `www.indiehackers.com` | G1 | Community posting |
+| Discourse forums the user adds | G1 | Per-forum rules |
+| Directories and submission forms the user adds | G1 (G2 candidate in R2) | Forms meant to be submitted |
+| `www.linkedin.com`, `x.com`, `discord.com`, `web.telegram.org`, `www.instagram.com`, `web.whatsapp.com`, `www.facebook.com` | **G0**, and no adapter before R3 | Native providers (C2) or platforms that ban self-bots |
+| `news.ycombinator.com` | G0 | Promotion is against its guidelines |
 
-**Autonomy grade**, set per app in the control panel:
+### Autonomy grades
 
-- **Low** — even navigational clicks stop and ask. A pending approval appears in the panel, with a
-  Telegram notification if configured.
-- **High** — navigational clicks execute automatically. **Committing clicks still always confirm.**
+| Grade | What happens | Who confirms |
+|---|---|---|
+| **G0 Read** | Read the page; send structured data to the app tab | The browser's permission prompt, per hostname |
+| **G1 Prefill** | Fill the box, read it back. **The user clicks the site's own Post or Send button** | The user, on the page |
+| **G2 Approved send** (R2) | The extension clicks the adapter-declared submit button, now or at a scheduled time while the browser is open, for an item the user approved in `ext.competer.xyz` (or, optionally, in the Mini App) | The user, ahead of time, word for word |
+| *never* | Content nobody approved, chosen and posted by AI | Not offered |
 
-> **Invariant, permanent:** high autonomy promotes *navigation* to automatic. It never unlocks the
-> committing class. No setting makes "Submit" autonomous.
+> **Invariant, permanent:** the extension clicks a committing button only for an item that carries
+> a **valid approval of exactly this text for exactly this destination**. Unclassified buttons are
+> never clicked. A chat reply ("ok") to a bot is never an approval; only the Approve button in the
+> panel or a Mini App card counts.
 
-Three implementation rules:
+**How G2 is enforced (R2):**
+1. **Signed approvals.** The panel server signs each approval (Ed25519) over the user id, the item
+   id, `sha256(text)`, the destination (hostname plus the adapter-resolved target, such as a
+   subreddit or thread) and a time window. The public keys (the current one and the next, so the
+   key can be rotated) are pinned in the bundled app registry. A page script cannot forge one.
+2. **Live checks before submit.** The extension verifies the signature, fills the text, reads the
+   box back and compares the hash, and reads the real destination from the page (the
+   recipient-swap rule). Only then does it click the adapter-declared submit button.
+3. **A visible queue with a cancel window.** The popup's activity view and the panel's live page
+   show what is about to go out, by default two minutes before each send.
+4. **Limits.** The per-site maximum grade and caps, a daily G2 cap, stop on the first error or
+   removal, the kill switch, and one audit entry per send carrying the approval id.
+5. **"Approve only in Telegram"**, an optional user setting. Mini App approvals are authenticated
+   by Telegram's initData, so script injected into the panel's site (XSS) cannot fake them.
 
-- **Unclassified fails closed** — any target we cannot confidently classify is treated as
-  *committing*. Unknown → most restrictive.
-- **Classification happens in the extension**, from the live element's text, `aria-label`,
-  `type=submit`, and form association, plus explicit per-site declarations in adapters which
-  override the heuristics. The app never influences a target's class, for the same reason it never
-  receives a selector.
-- **Opening other extensions is blocked outright** — `chrome-extension://` is in the hard blocklist.
+Residual risk: anyone holding the user's CompeteR session can approve. Steps 3–5 bound the damage
+([THREAT-MODEL.md](THREAT-MODEL.md) §7).
 
-**Telegram is a notifier, not an approval channel.** It says something needs attention and
-deep-links to the panel; approval happens in the panel or the extension's consent window. Approving
-by replying to a chat message would be a security downgrade — messages are forwarded, spoofed, and
-read on locked screens. Per the integration rule, the bot credential lives on the panel's server,
-never in the extension.
+**Click classification** still decides what may ever be clicked:
 
-> Known-hard: the multi-language classifier. Wordlists alone are not enough — icon-only buttons,
-> ambiguous labels, `<div role="button">`. This is exactly why unclassified fails closed to
-> *committing*, and why adapter declarations override heuristics on the sites you care about most.
+| Class | Examples (multi-language) | Rule |
+|---|---|---|
+| **Committing** | Post · Submit · Send · Reply · Confirm · Delete · Buy · Pay<br/>*Absenden · Senden · Antworten · Bestätigen · Löschen* | Only through `page.submit` with a valid approval (G2), and only if the adapter declared it |
+| **Navigational** | Next · Continue · Preview · Show more<br/>*Weiter · Vorschau* | Adapter-declared only; never needed in R1 |
+| **Unclassified** | anything else | **Never clicked** |
 
 ### Quotas
 
-Per-capability counters. The machinery matters more than the numbers at MVP.
-
 | Quota | Window | Purpose |
 |---|---|---|
-| messages per conversation | per thread, **never resets** | the app-#2 handoff rule |
-| clicks | per hour | blast-radius cap |
-| page reads | per hour | runaway-loop protection (**the only one live at MVP**) |
-| `net.send` requests | per minute | stops an app spamming its own API via the extension |
-| pending approvals | concurrent | stops a compromised app flooding the user with prompts |
+| fills per hostname | per day (`dailyCap`) + `minSpacingSeconds` | platform safety and blast-radius cap |
+| submits per hostname (R2) | per day, plus the global G2 cap | the same, for G2 |
+| page reads | per hour | runaway-loop protection |
+| pending prompts | concurrent | stops a compromised app from flooding the user with prompts |
 
 ### Storage under MV3
 
-The service worker is killed after ~30s idle and can die mid-`await`, so **module-level variables
-silently reset**. All state lives in `chrome.storage`; credentials in `chrome.storage.session`
-(memory-only, cleared on browser restart — the right lifetime for a bearer token).
+The service worker is killed after about 30 s idle and can die mid-`await`, so **module-level
+variables silently reset**. All state lives in `chrome.storage`.
 
-- **Versioned schema with a migration runner from day one.** A *migration* converts v1-shaped stored
-  data to v2. Without one, v2 code reading a v1 field gets `undefined` — which may be treated as *no
-  limit*. refhub has no version number and no migrations, so its first schema change either breaks
-  existing installs or wipes settings.
-- **Window keys are derived, never scheduled:** `windowStart = floor(now/windowMs)*windowMs`. A
-  scheduled reset timer can't be trusted when the worker is dead; a derived key means a new window
-  simply has a new key and the old counter becomes irrelevant. No timer to miss.
-- **Every counter mutation goes through a promise-chained mutex** — two tabs both reading 5 and both
-  writing 6 loses an action. The mutex serializes writes.
-- **`thread` windows never reset** — that's the point of "max 2 messages, then a human takes over".
+- **A versioned schema with a migration runner from day one.**
+- **Window keys are derived, never scheduled:** `windowStart = floor(now/windowMs)*windowMs`.
+- **Every counter mutation goes through a promise-chained mutex.**
 
 ---
 
 ## Adapter contract
-
-Generalizes refhub's `translators/`, with one critical fix. refhub uses
-`matches: (url) => /\bdl\.acm\.org\b/i.test(url)` — a substring test over the *whole URL*, which also
-matches `https://evil.com/?ref=dl.acm.org` and `https://dl.acm.org.evil.com/`. Harmless for a
-citation clipper; disqualifying once a *permission* depends on it. Match on the parsed hostname.
 
 ```ts
 export interface Adapter {
   readonly id: string;
   readonly version: number;
   readonly match: {
-    hosts: string[];            // "boards.greenhouse.io" | "*.greenhouse.io" — vs URL.hostname
+    hosts: string[];            // "www.reddit.com" | "*.example-forum.org": compared with URL.hostname
     pathPrefixes?: string[];
     pathExclude?: string[];
   };
-  readonly provides: readonly Capability[];   // policy engine intersects with the grant
+  readonly provides: readonly Capability[];   // the engine intersects this with the grant
 
-  readMeta?(ctx: AdapterContext): PageMeta | null;
-  readFields?(ctx: AdapterContext): DetectedField[];    // the MVP surface
-  resolveField?(ctx: AdapterContext, fieldKey: string): HTMLElement | null;  // phase 2
-  clickTargets?(ctx: AdapterContext): Array<{ clickKey: string; label: string; class: ClickClass }>;
+  readMeta?(ctx: AdapterContext): PageMeta | null;            // community name, thread title
+  readRules?(ctx: AdapterContext): CommunityRules | null;     // the rules text shown on the page
+  readFields?(ctx: AdapterContext): DetectedField[];          // compose box(es) + limits
+  resolveField?(ctx: AdapterContext, fieldKey: string): HTMLElement | null;
+  submitTarget?(ctx: AdapterContext): { submitKey: string; label: string } | null;  // R2
 }
 ```
 
-Dispatch is **specificity-ranked** (host label count desc, then path-prefix length desc), so
-`job-boards.greenhouse.io` beats `*.greenhouse.io` regardless of import order.
+Dispatch is **ranked by specificity**: more host labels first, then a longer path prefix.
 
-**`generic.ts` is the fallback for any site without a specific adapter.** Most of "find the
-questions and their character limits" is site-independent — a textarea is a textarea, `maxlength` is
-`maxlength`, label-finding is universal. That's ~80% everywhere. A site adapter adds only the three
-things that genuinely vary: **where the form is** (form root), **how each question is wrapped**
-(field container, so labels map to the right box), and **where the live "0/300" counter sits**
-(counter selector). Twenty lines takes a known site to ~100%. Bonus: when a site changes its HTML
-and the specific adapter breaks, you fall back to generic and still get most questions instead of
-nothing.
+**R1 adapters:**
 
-**Remote updates (later):** Chrome forbids remotely-hosted *code*. Imperative adapter logic ships in
-the bundle; a **declarative selector pack** (pure data) may be fetched, zod-validated and
-version-pinned. Rule: *new control flow → release; "the class name changed" → data update.* Remote
-data may only ever **shrink** what the extension does; it can never expand what the browser permits.
+| Adapter | Covers | Notes |
+|---|---|---|
+| `generic` | any `textarea` or `contenteditable` box on an allowed hostname | the fallback: labels, `maxlength`, live counters |
+| `reddit` | post and comment boxes on `www.reddit.com`; the community's rules shown on the page | new work: CompeteR-2's old `extension/content/reddit_scraper.js` only *reads posts* |
+| `discourse` | every forum running Discourse (shared markup) | one adapter, many forums |
+| `producthunt` | comment and discussion boxes | no voting, ever |
+| `indiehackers` | post and comment boxes | |
 
-**Authoring loop — how an ATS adapter gets curated:**
+`setFieldValue()` (the framework-safe fill that writes through the native value setter and
+dispatches `input`/`change`) and `inferLabel()` (accessible-name resolution) are re-implemented
+here with tests. Rich-text editors (`contenteditable`) get a fill path per adapter, because a
+plain value write doesn't reach them.
 
-1. Open a real posting → **Diagnostics** in the popup runs the generic adapter and shows what it
-   found, what it missed, and where each limit came from (`maxCharsSource`).
-2. Save that page's HTML as a test fixture in `framework/core/adapters/fixtures/`.
-3. Add or adjust the three site-specific selectors.
-4. `vitest` asserts the expected questions and limits come out of the fixture.
-5. Ship as a selector pack, or as a release if logic changed.
+**Authoring loop:** open a real page, and **Diagnostics** in the popup runs the generic adapter
+and shows what it found. Save the page's HTML as a fixture, adjust the site adapter, and let
+`vitest` assert the expected fields and limits.
 
-The fixtures are what stop a fix for Greenhouse silently breaking Lever.
+**Remote updates (later):** Chrome forbids remotely hosted *code*. Adapter logic ships in the
+bundle. A declarative selector pack (pure data, validated with zod, version-pinned) may be fetched
+later, and like the site policy it may only shrink what the extension does.
 
 ### Character-limit detection
 
-Same constraint, expressed differently per site — check in priority order, first reliable hit wins:
+Part of the prefill technology in R1. The first reliable hit wins:
 
-1. `maxlength` attribute where `> 0` — authoritative
-2. `aria-describedby` target text → `/max(?:imum)?\s+(\d+)\s+(characters?|words?)/i`
-3. Sibling counter elements — `0/200`, `200 characters remaining`
-4. Label or placeholder prose
-5. `contenteditable` rich-text editors — locate the counter node
+1. a `maxlength` attribute `> 0` (authoritative);
+2. the text of the `aria-describedby` target, matched against `/max(?:imum)?\s+(\d+)\s+(characters?|words?)/i`;
+3. sibling counter elements (`0/300`, `300 characters remaining`): the **live counter** reflects
+   the user's real account limit;
+4. label or placeholder prose;
+5. an adapter declaration.
 
-Track `maxChars` and `maxWords` separately. Always report `maxCharsSource` so the UI can show *why*
-it thinks the limit is 200 — and so the user can correct it in the app's optional limit field.
-
----
-
-## Deployment — the subdomain as one more microservice
-
-### The structural change: one shared edge proxy
-
-Today [CompeteR-Jobs/deploy/docker-compose.yml](../CompeteR-Jobs/deploy/docker-compose.yml) runs
-**its own Caddy bound to 80/443**. Only one process can own those ports, so a second subdomain on the
-same server cannot follow that pattern. The fix is one **edge** stack owning the ports plus a shared
-Docker network; services join it without exposing ports; Caddy routes by hostname. Adding a service
-becomes one Caddyfile block + joining the network.
-
-**`/opt/edge/docker-compose.yml`** — one per server, shared by every service:
-
-```yaml
-services:
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    networks: [edge]
-
-networks:
-  edge:
-    name: edge          # fixed name so other stacks can reference it as external
-
-volumes:
-  caddy_data:
-  caddy_config:
-```
-
-**`/opt/edge/Caddyfile`** — one block per subdomain. Service names must be unique across the network:
-
-```
-(common) {
-	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
-	encode gzip zstd
-}
-
-jobs.competer.xyz {
-	import common
-	reverse_proxy jobs-app:3000
-}
-
-bridge.competer.xyz {
-	import common
-	reverse_proxy bridge-panel:3000
-}
-```
-
-**Migration for the jobs stack** (3 changes): rename service `app` → `jobs-app`, delete its `caddy`
-service and volumes, add `networks: [edge]` + `networks: { edge: { external: true } }`. Its
-`deploy.yml` needs no change.
-
-### This repo's `deploy/docker-compose.yml`
-
-```yaml
-services:
-  bridge-panel:
-    image: l1toshareip/competer-bridge-panel:latest
-    restart: unless-stopped
-    env_file: .env
-    expose:
-      - "3000"
-    networks: [edge]
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
-
-networks:
-  edge:
-    external: true
-```
-
-Plus `deploy/docker-compose.standalone.yml` — the same service with its own Caddy, identical in shape
-to the current jobs file — for a dedicated server or local testing via `bridge.localhost` (Caddy
-issues a local cert for `*.localhost` automatically).
-
-**`deploy/.env.example`:** `PANEL_ORIGIN=https://bridge.competer.xyz` (the extension's registry pins
-this origin), `EXTENSION_ID=` (for the install deep link), `BLOCKLIST_SIGNING_KEY=` (signs the admin
-blocklist document), and later `TELEGRAM_BOT_TOKEN=`.
-
-### The panel service
-
-**Next.js + Mantine, standalone output, the same multi-stage Dockerfile as CompeteR-Jobs** (non-root
-`nextjs` user, `NEXT_PUBLIC_*` as build args). Chosen over a static SPA because it needs API routes
-— the signed admin blocklist, pending approvals, later `/download/` for extension zips — without a
-second container.
-
-Not in Docker: the extension itself is a browser artifact. `release.yml` builds the Chrome and
-Firefox zips and attaches them as GitHub release assets; the panel can serve them from `/download/`.
-
-### CI/CD — three workflows, mirroring the existing ones
-
-- **`ci.yml`** — lint, typecheck, `vitest` (policy engine, adapters against fixtures), `wxt build`
-  for both browsers.
-- **`deploy.yml`** — on push to `main`: checks → build & push `l1toshareip/competer-bridge-panel`
-  `:latest` + `:<sha>` → SSH `cd /opt/competer-bridge && docker compose pull && up -d`. Same secrets
-  scheme: `DOCKERHUB_*`, `DEPLOY_*`.
-- **`release.yml`** — on tag `v*`: `wxt zip` for Chrome + Firefox, unlisted AMO signing, attach to a
-  GitHub release.
-
-### DNS
-
-Cloudflare → `competer.xyz` → add `A` record `bridge` → server IP, **DNS only (grey cloud)** until
-Caddy obtains its certificate, then optionally proxied with SSL mode **Full (strict)** — exactly the
-procedure in DEPLOYMENT.md §5.
+`maxChars` and `maxWords` are tracked separately, and `maxCharsSource` is always reported, so the
+panel can show *why* it thinks the limit is 300.
 
 ---
 
-## Build order — extension repo only
+## The panel: `ext.competer.xyz`
 
-1. **New repo + toolchain.** Seed with refhub source + `NOTICE`. WXT with `allowJs: true`; existing
-   `.js` runs untouched. Vitest. Port build-time config templating and `allowCustomUrls`
-   (→ `allowUnverifiedApps`). Remove cookie forwarding and orphan it with
-   `cookie_forward_rewire.md`.
-   **Exit criterion: the citation clipper still works, including PDF upload via browser-fetch.**
+A CompeteR module like CompeteR-TG: its own container, the shared login, and its own tables in the
+shared Supabase project.
 
-   **Docs written in this step** — these exist today only in chat and must be captured in the repo:
-   - `README.md` — the four components (web app · bridge · brain · agent) + both Mermaid diagrams
-     + the one-line summary: *websites ask, the brain decides, the browser confirms, the agent acts,
-     everything is logged.*
-   - `docs/THREAT-MODEL.md` — the six scenarios: impersonation · compromised app (XSS) · money &
-     subscriptions · research aggregation · clickjacking · confused deputy / recipient swap. Plus
-     *"content scripts and page-side code are untrusted conveniences"* and the full-URL-regex trap.
-   - `docs/GLOSSARY.md` — the vibe-coding training list: hostname · CSS selector · regex (and regex
-     source strings, incl. the ReDoS length cap) · zod validation · DOM · content script · service
-     worker.
-   - `docs/PLAN.md` — this plan, versioned in git so it stops living in a volatile scratch directory.
-2. **`core/protocol/`** — envelope, capabilities, zod schemas, `matchHost()`. A leaf: imports
-   nothing. Write first so both sides build against a fixed contract.
-3. **Bridge + background router + consent window.** Prove `hello` → `session.open` → consent →
-   `permissions.request` → `registerContentScripts` end to end with a hardcoded single-capability
-   grant and **no** policy engine. Riskiest integration — do it before the policy code. Consent is
-   `chrome.windows.create({type:"popup"})`, never an in-page overlay; shows the **origin** as
-   identity, never an app-supplied name.
-4. **Policy engine** — steps 1-10, kill switch, three domain lists, versioned storage + migration
-   runner. `intersect`/`strictest` exhaustively tested + the subset property test, before first use.
-5. **Agent content script + adapter registry + `generic.ts` + `greenhouse.ts` + `page.read`
-   executor** + cross-tab targeting. Port `inferLabel()`/`detectFields()` from
-   [utils/fields.ts](../CompeteR-Jobs/extension/utils/fields.ts).
-6. **`net.send` executor** (origin-pinned) + limits + audit log.
-7. **Popup** — status, kill switch, connected apps, audit log, Diagnostics. Always local.
-8. **Panel** — grants, per-capability tiers, autonomy grade, domain allowlist + Recommended sites,
-   limits, audit history. **Admin UI** for the admin blocklist, served signed at
-   `/api/policy/blocklist`; the extension's fetch + verify + fallback path lands in the same step.
-9. **Deploy** — `deploy/` files, three workflows, edge stack on the server, jobs-stack migration,
-   DNS record, unlisted AMO signing.
+| Area | What it does | New UI? | Risk / note |
+|---|---|---|---|
+| **Outbound channels** | The user creates and edits channels (a subreddit, a forum, a directory) with tone, rules, limits and language, like DM templates. Seeded from curated destinations. Reddit, X and Bluesky settings move here from CompeteR-2's `/channels` (UI move only; same Supabase project) | yes | low |
+| **Outbound actions** (`ext_actions`) | One row per post or comment to place: the draft, the destination, a status, **Approve** (ready for G2), and **Open and prefill** | yes | the approval is app-side (THREAT-MODEL §7) |
+| **Live activity** | What the extension is doing now and the last actions, read through the gateway | yes | low |
+| **Admin** | The live site policy, destination curation, and the review queue for user proposals ("add this site", "my post was removed") | yes | a poisoned list can only tighten (C9) |
+| **`/api/public/site-policy`** | The live list for the extension: no session, cacheable, excluded from middleware | no | tighten-only |
+| **Drafting** | Per-destination drafts with the user's AI provider and keys (shared `profiles` columns), following CompeteR's pipeline | partly | needs CompeteR-2's `ENCRYPTION_SECRET`; same no-rotation caveat |
 
-### Verification
+Links in from CompeteR: a "Promote this post" link in CompeteR-2 opens the panel with the post
+preselected, and the panel's side menu gets the same app switch as CompeteR-2 and CompeteR-TG.
 
-Load unpacked → connect from `bridge.competer.xyz` → expect Chrome's own host-permission prompt →
-**deny once and confirm the action fails closed** → open a real Greenhouse posting with a
-character-limited question → scan → confirm questions and limits extracted with correct
-`maxCharsSource` → repeat with the posting in a **background tab in another window** → flip the kill
-switch and confirm everything fails closed → add a host to the admin blocklist and confirm it is
-removed even though the user granted it → force service-worker termination in
-`chrome://serviceworker-internals` mid-flow and confirm nothing is lost → `vitest` green including
-the subset property test and adapter fixtures → `docker compose up` on the edge stack serves both
-subdomains with valid certificates.
+### Database
+
+- **Shared Supabase project.** Tables, indexes, constraints and functions are all `ext_`-prefixed
+  (`ext_channels`, `ext_destinations`, `ext_actions`, `ext_policy_entries`, `ext_proposals`).
+  The panel never alters another module's objects.
+- **Migrations** live in `supabase/migrations/`, are idempotent, and are applied **by hand** in
+  the Supabase SQL editor, like CompeteR-2 and CompeteR-TG.
+  - No `storage.*` statements (CompeteR-2 gotcha 2).
+  - Every server-only function gets `REVOKE ALL … FROM PUBLIC, anon, authenticated` (gotcha 15).
+- **RLS on every table.** Users see their own channels and actions. Curated destinations and the
+  published policy are readable by all signed-in users and written only with the service role.
+- **Admin** is `profiles.is_admin` (mirrored from `ADMIN_EMAILS`), checked server-side, never by
+  hiding UI.
+- **Public repo, public schema.** The schema and the RLS policies are visible, which is fine,
+  because security rests on RLS, not on secrecy. Secrets live only in the server's `env_file`.
+
+### Deployment
+
+It follows CompeteR-2's `DEPLOYMENT.md`.
+
+- **Image:** C4br's `deploy.yml` builds `l1toshareip/c4br-panel` (`:latest` and `:<sha>`) and
+  pushes it to Docker Hub.
+- **Service:** `ext_panel` is added to `deploy/docker-compose.production.yml` (CompeteR-2 repo) on
+  `shared_competer_network`, with `mem_limit: 512m` like `competer_tg_service` and `env_file:` for
+  runtime secrets.
+- **nginx:** a server block for `ext.competer.xyz` on the server (`conf.d/`, kept on the server
+  like the other domains), with a certbot certificate and a Cloudflare DNS record.
+- **Deploy:** `docker compose pull ext_panel && docker compose up -d && docker exec nginx_proxy
+  nginx -s reload`. Run the nginx reload every time.
+- **Build-time values:** `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN=.competer.xyz` (the same value as in the
+  other apps), `NEXT_PUBLIC_SUPABASE_*`.
+- **Runtime secrets:** `SUPABASE_SERVICE_ROLE_KEY`, `ENCRYPTION_SECRET` (CompeteR-2's),
+  `ADMIN_EMAILS`, and in R2 `C4BR_APPROVAL_KEY` (plus its next key).
+- **`AUTH_NEXT_ORIGINS` in CompeteR-2** gets `https://ext.competer.xyz`, so sign-in can return
+  there.
+
+The extension itself is not in Docker: `release.yml` builds the Firefox and Chrome zips on a `v*`
+tag and attaches them to a GitHub release.
+
+### CI
+
+- **`ci.yml`:** lint, typecheck, `vitest` (policy engine, site policy merge, adapters against
+  fixtures), `wxt build` for both browsers, and the panel build.
+- **`deploy.yml`:** on push to `main`, checks, then build and push the panel image.
+- **`release.yml`:** on a `v*` tag, `npm run build-for-amo` (unminified Firefox build), zips, AMO
+  signing, and a GitHub release.
 
 ---
 
-## Backlog
+## Build order by release
 
-**App-repo changes (CompeteR-Jobs), deferred:**
-- Migration: `qa_answers.max_chars`, `max_words`, `field_key`, `source`, plus a dedup unique index —
-  today a second scan of the same page duplicates rows.
-- `POST /api/ext/qa` accepts limits per question (it *already* accepts `job_id` and batch
-  `questions[]` — the client simply never sends them).
-- `draftQaAnswer()` ([src/lib/claude/qa.ts](../CompeteR-Jobs/src/lib/claude/qa.ts)): options-object
-  refactor + `maxChars`; hard limit appended *after* the question; `maxTokens` budgeted from the
-  limit; one shrink-retry then sentence-boundary truncate. Delete the conflicting `"max 200 words"`
-  clause from `SYSTEM_PROMPT`.
-- Optional, user-editable "character / word limit" field in the Q&A UI, auto-filled by the extension.
-- Jobs stack joins the shared edge network (3-line compose change).
-- **Token hardening in the consuming app** — add scope, expiry and revocation to extension tokens.
-  Tracked privately; details omitted here because this repository is public.
+**R1, v0.1, the first AMO listing**
 
-**Deferred features:** `page.fill` (wire up the already-written `setFieldValue`); `page.click` with
-the classifier + autonomy grades; Telegram notifier on the panel server; tab-group scoping; signed
-selector packs; React SDK and in-app embedded panels; third-party app registry; Chrome Web Store
-submission; **any cron/background automation**; app #2's messaging surface.
+1. **Repo and toolchain:** WXT + TypeScript + Vitest, the panel skeleton, CI.
+2. **`core/protocol/`:** `c4br.v1`, capabilities, grades, zod schemas. A leaf, written first.
+3. **Gateway, router and consent window:** prove `hello` → `session.open` → consent →
+   `permissions.request` → `registerContentScripts` end to end against the panel. The riskiest
+   integration, done before the policy code.
+4. **Policy engine and site policy:** checklist steps 1–12, the kill switch, the bundled policy,
+   the live tighten-only merge, versioned storage. Exhaustive tests and the subset property test
+   before first use.
+5. **Agent, adapter registry and the R1 adapters,** with `page.read`.
+6. **`page.fill` (G1)** with read-back and character limits.
+7. **Popup:** status, kill switch, activity view, Diagnostics.
+8. **Panel:** outbound channels, outbound actions, live activity, Admin, the public endpoint, the
+   `ext_` migrations, and the deploy.
+9. **Publication P0 and P1** ([PUBLISHING.md](PUBLISHING.md)): open-source readiness, then an AMO
+   unlisted beta, then AMO listed v0.1.
 
-**Promising second vertical — read-only research aggregation.** Grant `page.read` across trusted
-sources, never grant write, aggregate into the app. High value for information overload, needs none
-of the dangerous capabilities, no ToS exposure.
+**R2**
 
-**Unipile: explicitly out of scope.** No dependency, no account, no per-user cost. Noting the flip
-side: **avoiding per-seat API fees is a genuine argument for the extension approach** — it rides the
-user's existing logged-in sessions, so there is no third-party per-user charge.
+10. **G2 approved send:** signing in the panel, steps 13–14, `page.submit`, the cancel window,
+    caps.
+11. **Mini App approval cards** (Competer-TG-bot) and the "approve only in Telegram" setting.
+12. **CompeteR-TG channel settings** in its account settings.
 
-**Where integrations belong**, when that question returns: *if a server holding a credential can do
-it, it's a backend integration and belongs to the app. If it needs the user's own authenticated
-browser session and the live DOM, it's a browser capability and belongs here.* The Telegram bot
-credential is the former — panel server, never the extension.
+**R3**
+
+13. **Capture and context** (K1, K3–K6 in [USE-CASES.md](USE-CASES.md)), with read-only (G0)
+    adapters for LinkedIn, X and Telegram Web.
+14. **Task intake:** a generic way for other CompeteR modules or tools (for example an AEO
+    tracker) to hand tasks to the extension.
+15. **Chrome Web Store** submission (budget two weeks).
+
+Every step is tracked under the `C4br R1`, `C4br R2` and `C4br R3` tracker issues; the app-side
+work is in [INTEGRATION.md](INTEGRATION.md).
+
+### Verification (R1)
+
+1. Load unpacked in Firefox and connect from `ext.competer.xyz`. Expect the browser's own prompt
+   for the panel origin.
+2. **Deny once and confirm the action fails closed.**
+3. Open and prefill a comment on a real subreddit. Confirm the box holds the exact text (hash
+   read-back), the limit and its `maxCharsSource` are shown, and the extension does **not** click
+   Post.
+4. Repeat with the target in a background tab in another window.
+5. Flip the kill switch and confirm everything fails closed.
+6. Publish a live block for a hostname the user allowed, and confirm it is blocked within one
+   fetch.
+7. Publish a live entry that *raises* a cap, and confirm it is ignored and logged.
+8. Kill the service worker mid-flow (`about:debugging` / `chrome://serviceworker-internals`) and
+   confirm nothing is lost.
+9. `vitest` is green, including the subset property test and the adapter fixtures.
 
 ---
 
@@ -716,13 +584,31 @@ credential is the former — panel server, never the extension.
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| **Toolchain breaks the citation feature** | Medium | `allowJs: true` leaves existing `.js` untouched; citation flow incl. PDF upload verified as step 1's exit criterion |
-| **Policy-engine bug = privilege escalation** — a wrong `union`, a reversed tier order, or a fail-open `catch` silently grants what the user never allowed, while the UI still says "protected" | High | `intersect`/`strictest` as sole mutators; exhaustive combination tests + the subset property test; any error → deny; all before first use |
-| **Click misclassification** — a committing button read as navigational and auto-clicked | High | Unclassified fails closed to *committing*; adapter declarations override heuristics; committing never autonomous at any grade |
-| **Port 80/443 collision** when the panel lands on the jobs server | Medium | Shared edge stack; jobs compose migrated in the same change |
-| **Pre-submission blocker** — unconditional `<all_urls>` inherited from refhub | Medium (High at submission) | Recorded above; not blocking dev-mode or Firefox work |
-| **MV3 service-worker lifecycle** — silent state loss | Medium | All state in `chrome.storage`; never module globals; force SW termination as routine dev practice |
-| **Firefox signing** — unsigned builds only load temporarily | Low | Unlisted AMO signing in `release.yml` |
-| **No tests in the base repo** | Medium | Vitest from commit one on policy, `matchHost`, limits, migrations, adapter fixtures |
-| **LinkedIn ToS** | Low–Medium | Foreground-only, user-initiated, low caps. Lower risk than background automation, which stays deferred |
-| **Chrome Web Store single-purpose policy** | Deferred | When it matters: narrow purpose statement, zero `host_permissions`, demo consent + audit, publish source. Budget two weeks; never couple a launch to review |
+| **Policy-engine bug = privilege escalation** | High | `intersect`/`min` as the only combiners; exhaustive tests plus the subset property test; any error denies |
+| **Platform terms and account bans** (self-promotion rules, automation bans) | High for users | Native providers at G0; G1 by default elsewhere; per-site caps and spacing; community rules shown before prefill; "never" list ([USE-CASES.md](USE-CASES.md)) |
+| **App-side approval** (G2): a stolen CompeteR session can approve posts | Medium (R2) | Signed approvals, live checks, cancel window, caps, kill switch, "approve only in Telegram" |
+| **Chrome single-purpose policy** | Medium (R3) | One stated purpose; no unrelated features (the clipper is dropped); see [PUBLISHING.md](PUBLISHING.md) |
+| **Chrome spam rule** | Low | The user confirms content and destination (G1 on the page; G2 in the panel) |
+| **Other people's data** (thread text, usernames) | Medium | Only what a feature needs, sent on a user action; retention limits; declared in [../PRIVACY.md](../PRIVACY.md) |
+| **Rich-text editors resist fills** | Medium | Per-adapter fill paths; read-back verification; fall back to copy-to-clipboard |
+| **MV3 service-worker lifecycle** | Medium | All state in `chrome.storage`; kill the worker routinely in development |
+| **Panel memory on the 4 GB server** | Low | `mem_limit: 512m`; watch `docker stats` per CompeteR-2's `docs/scalability.md` |
+| **Live site policy trustworthiness** | Low (tighten-only) | Open item C9; until then the worst case is over-blocking |
+
+---
+
+## Appendix A: CompeteR-Jobs (on hold)
+
+The first plan targeted CompeteR-Jobs (job applications on Greenhouse and other applicant-tracking
+systems). That work is paused, and none of it is in R1–R3. Kept for later triage:
+
+- **Its own extension** (`CompeteR-Jobs/extension/`, WXT + TypeScript) has `inferLabel()`,
+  `detectFields()` and an unused `setFieldValue()` in `utils/fields.ts`. C4br re-implements these
+  ideas with tests and may compare against them once that repo is attached to a session again.
+- **App-side backlog** if Jobs ever uses C4br:
+  - store `max_chars`/`max_words` per Q&A answer and dedupe rescans;
+  - accept limits per question in its extension API;
+  - budget the answer drafting to the detected limit;
+  - scoped, expiring, revocable extension tokens.
+- **Deployment note:** `jobs_competer_service` runs in the same production compose; nothing in this
+  plan changes it.

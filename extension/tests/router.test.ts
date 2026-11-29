@@ -1,0 +1,149 @@
+import { describe, expect, it, vi } from 'vitest';
+import bundledJson from '../site-policy.json';
+import { decideConsent, route, type RouterDeps } from '../core/router';
+import { Store, memoryKV } from '../core/storage/store';
+import { BundledPolicySchema } from '../core/policy/site-policy';
+import { PROD_REGISTRY } from '../core/app/registry';
+import { CHANNEL } from '../core/protocol';
+
+const ORIGIN = 'https://ext.competer.xyz';
+const APP_TAB = 7;
+const TARGET_TAB = 42;
+
+function setup(over: Partial<RouterDeps> = {}) {
+  let t = Date.UTC(2026, 10, 29, 12);
+  const opened: string[] = [];
+  const pushed: unknown[] = [];
+  const granted = new Set<string>();
+  const executed: string[] = [];
+  const deps: RouterDeps = {
+    now: () => t,
+    store: new Store(memoryKV()),
+    registry: PROD_REGISTRY,
+    bundled: BundledPolicySchema.parse(bundledJson),
+    version: '0.1.0',
+    openConsent: async (id) => void opened.push(id),
+    hasPermission: async (o) => granted.has(o),
+    tabUrl: async (id) => (id === TARGET_TAB ? 'https://www.reddit.com/r/SaaS/comments/abc' : null),
+    pushToTab: async (_tab, event, data) => void pushed.push({ event, data }),
+    execute: vi.fn(async (cap) => { executed.push(cap); return { ok: true, result: { done: cap } }; }),
+    ...over,
+  };
+  let n = 0;
+  const msg = (kind: string, payload: unknown = {}, extra: Record<string, unknown> = {}) => ({
+    channel: CHANNEL, v: 1, msgId: `m${++n}`, ts: t, dir: 'p2e', kind, appId: 'competer-ext', nonce: `n${n}`, payload, ...extra,
+  });
+  const fromApp = { origin: ORIGIN, tabId: APP_TAB };
+  return { deps, msg, fromApp, opened, pushed, granted, executed, advance: (ms: number) => (t += ms) };
+}
+
+async function connect(s: ReturnType<typeof setup>) {
+  const r = await route(s.deps, s.msg('session.open', { capabilities: ['page.read', 'page.fill', 'page.navigate'] }), s.fromApp);
+  expect(r.ok).toBe(true);
+  const consentId = (r as { result: { consentId: string } }).result.consentId;
+  const c = await decideConsent(s.deps, consentId, { approve: true });
+  return c!.sessionId!;
+}
+
+describe('router: handshake', () => {
+  it('hello works without a session and reveals no secrets', async () => {
+    const s = setup();
+    const r = await route(s.deps, s.msg('hello'), s.fromApp);
+    expect(r).toMatchObject({ ok: true, result: { version: '0.1.0', enabled: true, session: null } });
+  });
+  it('an unknown origin gets nothing, even hello', async () => {
+    const s = setup();
+    expect(await route(s.deps, s.msg('hello'), { origin: 'https://evil.com', tabId: 1 })).toMatchObject({ ok: false, code: 'APP_ORIGIN_MISMATCH' });
+  });
+  it('session.open opens the consent window and the session exists only after approval', async () => {
+    const s = setup();
+    const r = await route(s.deps, s.msg('session.open', { capabilities: ['page.read', 'page.submit'] }), s.fromApp);
+    expect(r).toMatchObject({ ok: true, result: { status: 'pending' } });
+    expect(s.opened).toHaveLength(1);
+    const st = await s.deps.store.read();
+    expect(st.sessions).toHaveLength(0);
+    // page.submit is not in the registry for this app, so it was never even asked for.
+    expect(st.consents[0]!.capabilities).toEqual(['page.read']);
+    const c = await decideConsent(s.deps, st.consents[0]!.consentId, { approve: true, capabilities: ['page.read', 'page.submit'] as never });
+    expect(c?.status).toBe('approved');
+    expect((await s.deps.store.read()).sessions[0]!.capabilities).toEqual(['page.read']);
+    expect(s.pushed).toHaveLength(1);
+  });
+  it('a denied or expired consent creates nothing; a decided consent cannot be decided again', async () => {
+    const s = setup();
+    const r = await route(s.deps, s.msg('session.open', { capabilities: ['page.read'] }), s.fromApp);
+    const id = (r as { result: { consentId: string } }).result.consentId;
+    expect((await decideConsent(s.deps, id, { approve: false }))?.status).toBe('denied');
+    expect(await decideConsent(s.deps, id, { approve: true })).toBeNull();
+    const r2 = await route(s.deps, s.msg('session.open', { capabilities: ['page.read'] }), s.fromApp);
+    s.advance(11 * 60 * 1000);
+    expect(await decideConsent(s.deps, (r2 as { result: { consentId: string } }).result.consentId, { approve: true })).toBeNull();
+    expect((await s.deps.store.read()).sessions).toHaveLength(0);
+  });
+  it('limits pending prompts per app', async () => {
+    const s = setup();
+    for (let i = 0; i < 3; i++) expect((await route(s.deps, s.msg('session.open', { capabilities: ['page.read'] }), s.fromApp)).ok).toBe(true);
+    expect(await route(s.deps, s.msg('session.open', { capabilities: ['page.read'] }), s.fromApp)).toMatchObject({ ok: false, code: 'LIMIT_EXCEEDED' });
+  });
+  it('host.request needs a session, refuses hard-blocked hosts, and only adds the host after the browser granted it', async () => {
+    const s = setup();
+    expect(await route(s.deps, s.msg('host.request', { host: 'www.reddit.com' }), s.fromApp)).toMatchObject({ ok: false, code: 'SESSION_MISSING' });
+    await connect(s);
+    expect(await route(s.deps, s.msg('host.request', { host: 'accounts.google.com' }), s.fromApp)).toMatchObject({ ok: false, code: 'HOST_BLOCKED' });
+    expect(await route(s.deps, s.msg('host.request', { host: 'https://www.reddit.com' }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_TARGET' });
+    const r = await route(s.deps, s.msg('host.request', { host: 'www.reddit.com' }), s.fromApp);
+    const id = (r as { result: { consentId: string } }).result.consentId;
+    expect((await decideConsent(s.deps, id, { approve: true, granted: false }))?.status).toBe('denied');
+    expect((await s.deps.store.read()).settings.allowedHosts).toEqual([]);
+    const r2 = await route(s.deps, s.msg('host.request', { host: 'www.reddit.com' }), s.fromApp);
+    await decideConsent(s.deps, (r2 as { result: { consentId: string } }).result.consentId, { approve: true, granted: true });
+    expect((await s.deps.store.read()).settings.allowedHosts).toEqual(['www.reddit.com']);
+  });
+});
+
+describe('router: actions', () => {
+  async function ready() {
+    const s = setup();
+    const sessionId = await connect(s);
+    const r = await route(s.deps, s.msg('host.request', { host: 'www.reddit.com' }), s.fromApp);
+    await decideConsent(s.deps, (r as { result: { consentId: string } }).result.consentId, { approve: true, granted: true });
+    s.granted.add('https://www.reddit.com/*');
+    return { s, sessionId };
+  }
+  it('runs an allowed fill, counts it and logs it', async () => {
+    const { s, sessionId } = await ready();
+    const r = await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB }, { sessionId }), s.fromApp);
+    expect(r).toMatchObject({ ok: true, result: { done: 'page.fill' } });
+    expect(r.ok && r.auditId).toBeTruthy();
+    const st = await s.deps.store.read();
+    expect(Object.values(st.limits.counts)).toEqual([1]);
+    expect(st.audit.at(-1)).toMatchObject({ kind: 'page.fill', host: 'www.reddit.com', outcome: 'done' });
+  });
+  it('spacing stops a second fill right away, and the refusal is logged without executing', async () => {
+    const { s, sessionId } = await ready();
+    await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB }, { sessionId }), s.fromApp);
+    const r = await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB }, { sessionId }), s.fromApp);
+    expect(r).toMatchObject({ ok: false, code: 'COOLDOWN' });
+    expect(s.executed).toEqual(['page.fill']);
+    expect((await s.deps.store.read()).audit.at(-1)).toMatchObject({ outcome: 'denied', code: 'COOLDOWN' });
+  });
+  it('the session belongs to the tab that opened it', async () => {
+    const { s, sessionId } = await ready();
+    expect(await route(s.deps, s.msg('page.read', { tabId: TARGET_TAB }, { sessionId }), { origin: ORIGIN, tabId: 99 })).toMatchObject({ ok: false, code: 'SESSION_WRONG_TAB' });
+  });
+  it('a revoked browser permission denies even though settings still list the host', async () => {
+    const { s, sessionId } = await ready();
+    s.granted.clear();
+    expect(await route(s.deps, s.msg('page.read', { tabId: TARGET_TAB }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'BROWSER_PERMISSION_MISSING' });
+  });
+  it('page.navigate only opens allowed hosts', async () => {
+    const { s, sessionId } = await ready();
+    expect((await route(s.deps, s.msg('page.navigate', { url: 'https://www.reddit.com/r/SaaS/submit' }, { sessionId }), s.fromApp)).ok).toBe(true);
+    expect(await route(s.deps, s.msg('page.navigate', { url: 'https://evil.com/?r=www.reddit.com' }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'HOST_DENIED' });
+  });
+  it('the kill switch stops everything', async () => {
+    const { s, sessionId } = await ready();
+    await s.deps.store.update((st) => ({ state: { ...st, settings: { ...st.settings, enabled: false } }, result: null }));
+    expect(await route(s.deps, s.msg('page.read', { tabId: TARGET_TAB }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'KILL_SWITCH' });
+  });
+});

@@ -1,0 +1,285 @@
+/**
+ * The background router: every message from a gateway lands here.
+ *
+ * Control kinds (hello, session.open/status/close, host.request) set up trust: they check
+ * the envelope and the sender's browser-stamped origin, and anything that grants something
+ * goes through the consent window, a real extension window no page can draw over.
+ * Action kinds (page.read, page.fill, page.navigate, page.submit) go through `evaluate`,
+ * the full checklist, and are then executed by the injected executor.
+ *
+ * Browser APIs are injected (`RouterDeps`), so the whole flow is testable without a browser.
+ */
+import {
+  CAPABILITIES,
+  CONTROL_KINDS,
+  checkEnvelope,
+  fail,
+  ok,
+  type Capability,
+  type ControlKind,
+  type Reply,
+  type Request,
+} from './protocol';
+import { evaluate, type AppEntry, type Decision, type Session } from './policy/evaluate';
+import { isValidPattern, parseHost, toOriginPattern } from './policy/hostname';
+import { isHardBlocked } from './policy/blocklist';
+import { commitSuccess, pruneLimitState, stampAttempt, type LimitAction } from './policy/limits';
+import { appendAudit, newId, type AuditEntry } from './audit';
+import type { Store } from './storage/store';
+import type { PendingConsent, State } from './storage/state';
+import type { BundledPolicy } from './policy/site-policy';
+import { z } from 'zod';
+
+export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const CONSENT_TTL_MS = 10 * 60 * 1000;
+const MAX_PENDING_CONSENTS = 3;
+
+export interface Sender {
+  origin: string | undefined;
+  tabId: number | undefined;
+}
+
+export interface ExecResult {
+  ok: boolean;
+  result?: unknown;
+  code?: 'NOT_AVAILABLE' | 'INTERNAL_ERROR' | 'BAD_TARGET';
+  detail?: string;
+}
+
+export interface RouterDeps {
+  now(): number;
+  store: Store;
+  registry: readonly AppEntry[];
+  bundled: BundledPolicy;
+  version: string;
+  /** Open the consent window for a pending consent. */
+  openConsent(consentId: string): Promise<void>;
+  /** `browser.permissions.contains` for one origin pattern. */
+  hasPermission(originPattern: string): Promise<boolean>;
+  /** The URL of a tab, or null if it doesn't exist. */
+  tabUrl(tabId: number): Promise<string | null>;
+  /** Push an event to the page in a tab (through its gateway). */
+  pushToTab(tabId: number, event: string, data: unknown): Promise<void>;
+  /** Run an allowed action in the target tab. */
+  execute(capability: Capability, request: Request, target: { tabId: number | null; url: string }): Promise<ExecResult>;
+}
+
+const SessionOpenPayload = z.object({ capabilities: z.array(z.enum(CAPABILITIES)).min(1).max(CAPABILITIES.length) });
+const SessionStatusPayload = z.object({ consentId: z.string().max(128) });
+const HostRequestPayload = z.object({ host: z.string().max(253) });
+const TargetPayload = z.object({ tabId: z.number().int().nonnegative().optional(), url: z.string().max(4096).optional() });
+
+const ACTION_OF: Record<Capability, LimitAction> = { 'page.read': 'read', 'page.navigate': 'read', 'page.fill': 'fill', 'page.submit': 'submit' };
+
+export async function route(deps: RouterDeps, raw: unknown, sender: Sender): Promise<Reply> {
+  const msgId = typeof (raw as { msgId?: unknown })?.msgId === 'string' ? ((raw as { msgId: string }).msgId) : 'unknown';
+  try {
+    const kind = (raw as { kind?: unknown })?.kind;
+    if (typeof kind === 'string' && (CONTROL_KINDS as readonly string[]).includes(kind)) {
+      return await control(deps, kind as ControlKind, raw, sender, msgId);
+    }
+    if (typeof kind === 'string' && (CAPABILITIES as readonly string[]).includes(kind)) {
+      return await action(deps, kind as Capability, raw, sender, msgId);
+    }
+    return fail(msgId, 'BAD_ENVELOPE', 'unknown kind');
+  } catch (e) {
+    return fail(msgId, 'INTERNAL_ERROR', e instanceof Error ? e.message : String(e));
+  }
+}
+
+// ── control ──────────────────────────────────────────────────────────────────────────
+
+function identify(deps: RouterDeps, raw: unknown, sender: Sender, now: number):
+  | { ok: true; req: Request; app: AppEntry; origin: string; tabId: number }
+  | { ok: false; reply: Reply } {
+  const msgId = (raw as { msgId?: string })?.msgId ?? 'unknown';
+  const env = checkEnvelope(raw, now);
+  if (!env.ok) return { ok: false, reply: fail(msgId, env.code) };
+  const app = deps.registry.find((a) => a.appId === env.request.appId);
+  if (!app) return { ok: false, reply: fail(msgId, 'APP_UNKNOWN') };
+  if (!sender.origin || !app.origins.includes(sender.origin)) return { ok: false, reply: fail(msgId, 'APP_ORIGIN_MISMATCH') };
+  if (sender.tabId === undefined) return { ok: false, reply: fail(msgId, 'SESSION_WRONG_TAB') };
+  return { ok: true, req: env.request, app, origin: sender.origin, tabId: sender.tabId };
+}
+
+async function control(deps: RouterDeps, kind: ControlKind, raw: unknown, sender: Sender, msgId: string): Promise<Reply> {
+  const now = deps.now();
+  const id = identify(deps, raw, sender, now);
+  if (!id.ok) return id.reply;
+  const { req, app, origin, tabId } = id;
+
+  if (kind === 'hello') {
+    const state = await deps.store.read();
+    const session = liveSession(state, app.appId, tabId, now);
+    return ok(msgId, {
+      version: deps.version,
+      enabled: state.settings.enabled,
+      session: session ? { sessionId: session.sessionId, capabilities: session.capabilities, expiresAt: session.expiresAt } : null,
+      allowedHosts: state.settings.allowedHosts,
+    });
+  }
+
+  if (kind === 'session.close') {
+    await deps.store.update((s) => ({
+      state: { ...s, sessions: s.sessions.filter((x) => !(x.appId === app.appId && x.tabId === tabId)) },
+      result: null,
+    }));
+    return ok(msgId, { closed: true });
+  }
+
+  if (kind === 'session.status') {
+    const p = SessionStatusPayload.safeParse(req.payload);
+    if (!p.success) return fail(msgId, 'BAD_ENVELOPE', 'payload');
+    const state = await deps.store.read();
+    const c = state.consents.find((x) => x.consentId === p.data.consentId && x.appId === app.appId && x.tabId === tabId);
+    if (!c) return fail(msgId, 'SESSION_MISSING', 'unknown consent');
+    return ok(msgId, { status: c.status, sessionId: c.sessionId ?? null, host: c.host ?? null });
+  }
+
+  // session.open and host.request both create a pending consent and open the window.
+  let consent: PendingConsent;
+  if (kind === 'session.open') {
+    const p = SessionOpenPayload.safeParse(req.payload);
+    if (!p.success) return fail(msgId, 'BAD_ENVELOPE', 'payload');
+    // Never ask the user for more than the registry allows this app.
+    const caps = p.data.capabilities.filter((c) => app.capabilities.includes(c));
+    if (caps.length === 0) return fail(msgId, 'CAPABILITY_DENIED', 'registry');
+    consent = { consentId: newId('cs', now), type: 'session', appId: app.appId, origin, tabId, createdAt: now, capabilities: caps, status: 'pending' };
+  } else {
+    const p = HostRequestPayload.safeParse(req.payload);
+    if (!p.success || !isValidPattern(p.data.host.toLowerCase())) return fail(msgId, 'BAD_TARGET', 'host pattern');
+    const host = p.data.host.toLowerCase();
+    if (isHardBlocked(host.startsWith('*.') ? host.slice(2) : host)) return fail(msgId, 'HOST_BLOCKED', 'hard');
+    // Only an app with a live session may even ask.
+    const state = await deps.store.read();
+    if (!liveSession(state, app.appId, tabId, now)) return fail(msgId, 'SESSION_MISSING');
+    consent = { consentId: newId('cs', now), type: 'host', appId: app.appId, origin, tabId, createdAt: now, host, status: 'pending' };
+  }
+
+  const accepted = await deps.store.update((s) => {
+    const fresh = s.consents.filter((c) => c.status !== 'pending' || now - c.createdAt < CONSENT_TTL_MS);
+    const pendingForApp = fresh.filter((c) => c.status === 'pending' && c.appId === app.appId).length;
+    // Stops a compromised app from flooding the user with prompts.
+    if (pendingForApp >= MAX_PENDING_CONSENTS) return { state: { ...s, consents: fresh }, result: false };
+    return { state: { ...s, consents: [...fresh.slice(-50), consent] }, result: true };
+  });
+  if (!accepted) return fail(msgId, 'LIMIT_EXCEEDED', 'too many pending prompts');
+  await deps.openConsent(consent.consentId);
+  await audit(deps, { appId: app.appId, origin, kind, host: consent.host ?? null, outcome: 'allowed', detail: 'consent opened' });
+  return ok(msgId, { status: 'pending', consentId: consent.consentId });
+}
+
+function liveSession(state: State, appId: string, tabId: number, now: number): Session | undefined {
+  return state.sessions.find((s) => s.appId === appId && s.tabId === tabId && s.expiresAt > now);
+}
+
+/**
+ * Called by the consent window (an extension page) with the user's decision. For a host
+ * consent, the window itself has already called `permissions.request` in the user's click;
+ * `granted` is what the browser answered.
+ */
+export async function decideConsent(
+  deps: RouterDeps,
+  consentId: string,
+  decision: { approve: boolean; capabilities?: Capability[]; granted?: boolean },
+): Promise<PendingConsent | null> {
+  const now = deps.now();
+  const decided = await deps.store.update((s) => {
+    const c = s.consents.find((x) => x.consentId === consentId);
+    if (!c || c.status !== 'pending' || now - c.createdAt >= CONSENT_TTL_MS) return { state: s, result: null };
+    let next: State = s;
+    let updated: PendingConsent;
+    if (!decision.approve) {
+      updated = { ...c, status: 'denied' };
+    } else if (c.type === 'session') {
+      // The user may untick capabilities; they can never add one that wasn't requested.
+      const caps = (decision.capabilities ?? (c.capabilities as Capability[])).filter((x) => (c.capabilities ?? []).includes(x));
+      if (caps.length === 0) {
+        updated = { ...c, status: 'denied' };
+      } else {
+        const session: Session = { sessionId: newId('ss', now), appId: c.appId, tabId: c.tabId, expiresAt: now + SESSION_TTL_MS, capabilities: caps };
+        next = { ...next, sessions: [...next.sessions.filter((x) => !(x.appId === c.appId && x.tabId === c.tabId) && x.expiresAt > now), session] };
+        updated = { ...c, status: 'approved', sessionId: session.sessionId };
+      }
+    } else {
+      if (decision.granted !== true || !c.host) {
+        updated = { ...c, status: 'denied' };
+      } else {
+        const hosts = next.settings.allowedHosts.includes(c.host) ? next.settings.allowedHosts : [...next.settings.allowedHosts, c.host];
+        next = { ...next, settings: { ...next.settings, allowedHosts: hosts } };
+        updated = { ...c, status: 'approved' };
+      }
+    }
+    next = { ...next, consents: next.consents.map((x) => (x.consentId === consentId ? updated : x)) };
+    return { state: next, result: updated };
+  });
+  if (decided) {
+    await audit(deps, { appId: decided.appId, origin: decided.origin, kind: `consent.${decided.type}`, host: decided.host ?? null, outcome: decided.status === 'approved' ? 'done' : 'denied' });
+    await deps.pushToTab(decided.tabId, 'consent.decided', { consentId, status: decided.status, sessionId: decided.sessionId ?? null, host: decided.host ?? null }).catch(() => undefined);
+  }
+  return decided;
+}
+
+// ── actions ──────────────────────────────────────────────────────────────────────────
+
+async function action(deps: RouterDeps, capability: Capability, raw: unknown, sender: Sender, msgId: string): Promise<Reply> {
+  const now = deps.now();
+  const payload = TargetPayload.safeParse((raw as { payload?: unknown })?.payload ?? {});
+  if (!payload.success) return fail(msgId, 'BAD_ENVELOPE', 'payload');
+
+  // page.navigate targets a URL to open; every other action targets an existing tab.
+  let targetUrl: string | null;
+  let tabId: number | null = null;
+  if (capability === 'page.navigate') {
+    targetUrl = payload.data.url ?? null;
+  } else {
+    if (payload.data.tabId === undefined) return fail(msgId, 'BAD_TARGET', 'tabId');
+    tabId = payload.data.tabId;
+    targetUrl = await deps.tabUrl(tabId);
+  }
+  if (!targetUrl) return fail(msgId, 'BAD_TARGET');
+  const host = parseHost(targetUrl);
+
+  const state = await deps.store.read();
+  const decision: Decision = evaluate({
+    now,
+    raw,
+    sender,
+    registry: deps.registry,
+    sessions: state.sessions,
+    settings: state.settings,
+    capability,
+    targetUrl,
+    browserHasPermission: host ? await deps.hasPermission(toOriginPattern(host)) : false,
+    // R1 tab scope: any tab, any window. Narrower scopes are a later setting.
+    tabInScope: true,
+    bundled: deps.bundled,
+    live: state.live,
+    limits: state.limits,
+  });
+
+  const appId = (raw as { appId?: string })?.appId ?? null;
+  if (!decision.allow) {
+    const auditId = await audit(deps, { appId, origin: sender.origin ?? null, kind: capability, host, outcome: 'denied', code: decision.code, detail: decision.detail });
+    return { ...fail(msgId, decision.code, decision.detail), auditId } as Reply;
+  }
+
+  const act = ACTION_OF[capability];
+  await deps.store.update((s) => ({ state: { ...s, limits: stampAttempt(s.limits, act, decision.host, now) }, result: null }));
+  const res = await deps.execute(capability, decision.request, { tabId, url: targetUrl });
+  if (res.ok) {
+    await deps.store.update((s) => ({ state: { ...s, limits: pruneLimitState(commitSuccess(s.limits, act, decision.host, now), now) }, result: null }));
+  }
+  const auditId = await audit(deps, {
+    appId, origin: sender.origin ?? null, kind: capability, host: decision.host,
+    outcome: res.ok ? 'done' : 'failed', code: res.code, detail: res.detail,
+  });
+  return res.ok ? ok(msgId, res.result ?? null, auditId) : ({ ...fail(msgId, res.code ?? 'INTERNAL_ERROR', res.detail), auditId } as Reply);
+}
+
+async function audit(deps: RouterDeps, e: Omit<AuditEntry, 'id' | 'at'>): Promise<string> {
+  const now = deps.now();
+  const entry: AuditEntry = { id: newId('au', now), at: now, ...e };
+  await deps.store.update((s) => ({ state: { ...s, audit: appendAudit(s.audit, entry) }, result: null }));
+  return entry.id;
+}

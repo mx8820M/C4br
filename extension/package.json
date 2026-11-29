@@ -1,0 +1,27 @@
+{
+  "name": "c4br-extension",
+  "private": true,
+  "version": "0.1.0",
+  "description": "C4br: the CompeteR browser extension",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build -b firefox && wxt build -b chrome",
+    "build-for-amo": "wxt build -b firefox --mv3 && wxt zip -b firefox --mv3",
+    "zip": "wxt zip -b firefox && wxt zip -b chrome",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "wxt prepare"
+  },
+  "devDependencies": {
+    "fast-check": "^4.11.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  }
+}
