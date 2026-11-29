@@ -54,7 +54,11 @@ competer-learner, and which change belongs to which repo and release. Every item
 
 | Repo | R1 | R2 | R3 |
 |---|---|---|---|
-| C4br | *(filled in when created)* | | |
-| CompeteR-2 | | — | |
-| CompeteR-TG | — | | |
-| Competer-TG-bot | — | | — |
+| C4br | [#1](https://github.com/mx8820M/C4br/issues/1) | [#2](https://github.com/mx8820M/C4br/issues/2) | [#3](https://github.com/mx8820M/C4br/issues/3) |
+| CompeteR-2 | [#97](https://github.com/mx8820M/CompeteR-2/issues/97) | — | [#98](https://github.com/mx8820M/CompeteR-2/issues/98) |
+| CompeteR-TG | — | [#21](https://github.com/mx8820M/CompeteR-TG/issues/21) | [#22](https://github.com/mx8820M/CompeteR-TG/issues/22) |
+| Competer-TG-bot | — | [#12](https://github.com/mx8820M/Competer-TG-bot/issues/12) | — |
+
+The app trackers are also sub-issues of the matching C4br tracker. Outside the releases:
+[C4br #12](https://github.com/mx8820M/C4br/issues/12) (curate growth tools and platforms) and
+[C4br #11](https://github.com/mx8820M/C4br/issues/11) (AEO base, under R3).
