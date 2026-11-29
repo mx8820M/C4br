@@ -1,0 +1,60 @@
+# Integration with the CompeteR apps
+
+How C4br and `ext.competer.xyz` connect to CompeteR-2, CompeteR-TG, Competer-TG-bot and
+competer-learner, and which change belongs to which repo and release. Every item is an issue under a
+**C4br tracker** in its repo (the links are in [§ Trackers](#trackers)).
+
+## How the pieces talk
+
+- **The panel drives the extension.** `ext.competer.xyz` is signed in with the shared CompeteR
+  session (cookie domain `.competer.xyz`) and talks to the extension through the gateway in its own
+  tab. Results come back to that page, which saves them through its own API.
+- **No extension tokens and no `net.send` in R1.** The extension never holds a CompeteR credential.
+- **Shared Supabase project.** The panel's tables are `ext_`-prefixed. It reads the shared `profiles`
+  columns (name, AI provider and keys) and the brand profile, as CompeteR-TG does.
+- **The other apps link to the panel** ("Promote this post", the app switch). From R3 they may also
+  talk to the gateway on their own origins.
+- **competer-learner** is reached only through an app server, never by the extension.
+
+## By release
+
+### R1
+
+| Repo | Change |
+|---|---|
+| **C4br** | The extension (protocol, gateway, policy engine, site policy, R1 adapters, G1 prefill, popup with activity view) |
+| **C4br** | Panel: outbound channels and curated destinations, with user proposals and admin approval |
+| **C4br** | Panel: the outbound actions tab (`ext_actions`) with Approve and "Open and prefill", plus the live activity page |
+| **C4br** | Panel: the live site policy at `/api/public/site-policy` (tighten-only), with Admin |
+| **C4br** | `ext_` migrations, the panel image and its deploy; open-source readiness and the AMO listing |
+| **CompeteR-2** | **Delete the stale `extension/` folder.** Nothing in `src/` references it, and C4br replaces it |
+| **CompeteR-2** | **Split `/channels`:** LinkedIn channel settings move into `/voice`; the Reddit, X and Bluesky settings are handed to `ext.competer.xyz`. This is a UI move: the `channel_settings` rows stay in the same Supabase project |
+| **CompeteR-2** | **"Promote this post"** on a published post opens `ext.competer.xyz` with the post preselected; the app switch gets a third icon |
+| **CompeteR-2** | **Public `/privacy` and `/policy` texts** through Admin → Website content and `/api/public`, for the marketing site (its own repo) to show |
+| **CompeteR-2** | **Deploy:** add `ext_panel` to `deploy/docker-compose.production.yml`, `https://ext.competer.xyz` to `AUTH_NEXT_ORIGINS`, and the nginx server block, certificate and DNS record on the server |
+
+### R2
+
+| Repo | Change |
+|---|---|
+| **C4br** | G2 approved send: signed approvals, live checks, cancel window, caps |
+| **Competer-TG-bot** | **Approval cards for ext actions.** `ext.competer.xyz` becomes another backend of the Mini App (the pattern of `APP_TG_URL` in #8). Only the Approve button approves; a chat reply never does |
+| **CompeteR-TG** | **A Telegram channel style** (tone, language, limits) in the account settings, the CompeteR-TG counterpart of the outbound channels |
+
+### R3
+
+| Repo | Change |
+|---|---|
+| **CompeteR-2** | K1 "save page as source" into `/api/ai/posts-from-article`; K3 comment drafts from a LinkedIn post read by the extension; K5 save a profile or company as a lead or competitor; revisit #46 |
+| **CompeteR-TG** | K6 Telegram Web reads: folders, address book, channels |
+| **C4br** | Task intake for other modules and tools; the Chrome Web Store |
+| **competer-learner** | (after its deploy and consent) final text and outcomes relayed by the app server as `draft.saved` events |
+
+## Trackers
+
+| Repo | R1 | R2 | R3 |
+|---|---|---|---|
+| C4br | *(filled in when created)* | | |
+| CompeteR-2 | | — | |
+| CompeteR-TG | — | | |
+| Competer-TG-bot | — | | — |

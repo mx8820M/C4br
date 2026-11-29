@@ -9,17 +9,17 @@ who ships working software without a formal background in web internals.
 
 The "which computer" part of a web address.
 
-In `https://boards.greenhouse.io/acme/jobs/123?src=li`, the hostname is **`boards.greenhouse.io`**.
-Not the path (`/acme/jobs/123`), not the query string (`?src=li`).
+In `https://www.reddit.com/r/SaaS/comments/abc?utm=li`, the hostname is **`www.reddit.com`**.
+Not the path (`/r/SaaS/comments/abc`), not the query string (`?utm=li`).
 
 Always extract it with the browser's own parser:
 
 ```js
-new URL(u).hostname        // "boards.greenhouse.io"
+new URL(u).hostname        // "www.reddit.com"
 ```
 
-**Never by searching the text.** `url.includes("greenhouse.io")` also matches
-`https://evil.com/?ref=greenhouse.io` and `https://greenhouse.io.evil.com/`. When a *permission*
+**Never by searching the text.** `url.includes("reddit.com")` also matches
+`https://evil.com/?ref=reddit.com` and `https://reddit.com.evil.com/`. When a *permission*
 depends on the answer, that difference is a security hole — see
 [THREAT-MODEL.md](THREAT-MODEL.md#a-pattern-worth-internalising-sloppy-matching-as-a-security-hole).
 
@@ -33,7 +33,7 @@ styling.
 | Selector | Means |
 |---|---|
 | `textarea` | every textarea |
-| `#application_form` | the element whose id is `application_form` |
+| `#comment-box` | the element whose id is `comment-box` |
 | `.char-count` | every element with class `char-count` |
 | `form textarea[maxlength]` | textareas inside a form that have a `maxlength` attribute |
 
@@ -72,8 +72,9 @@ const Rule = z.object({ host: z.string(), selector: z.string() });
 Rule.parse(whateverWeDownloaded);   // throws if it isn't that shape
 ```
 
-**The rule to teach:** validate anything crossing a trust boundary — network responses, messages
-from a web page, and stored data written by an older version of your own code.
+**The rule to teach:** validate anything crossing a trust boundary: network responses (such as the
+live site policy), messages from a web page, and stored data written by an older version of your
+own code.
 
 ---
 
@@ -143,8 +144,7 @@ That rule is what stops `evil.com` from silently reading your webmail from insid
 
 Extensions are **exempt** for sites they hold permission for. So an extension that offered pages a
 *"give me any URL and I'll fetch it"* service would hand every connected website a way around the
-browser's rule — a **general-purpose CORS bypass**. This is why `net.send` in this project accepts
-only a *path*, glued onto the app's own registered origin.
+browser's rule: a **general-purpose CORS bypass**. This is why C4br offers no general fetch at all.
 
 ---
 
@@ -176,3 +176,89 @@ a promise to the user.
 
 A "promise-chained mutex" is simply how you build that queue in JavaScript: each new write waits on
 the previous one's promise before it runs.
+
+
+---
+
+## Gateway
+
+The tiny part of the extension that lives inside a CompeteR app's tab (for example
+`ext.competer.xyz`). It passes messages between the page and the extension's background, and adds
+nothing. It is the only door a website has to the extension.
+
+> **Not the "bridge".** In CompeteR, *bridge* means the Telegram bot and Mini App container
+> (Competer-TG-bot, the `bridge` service in CompeteR-2's production compose, and the old
+> `extension/content/app_bridge.js` in CompeteR-2). C4br never uses that word for its own parts.
+
+---
+
+## Grade (G0, G1, G2)
+
+How far the extension may go on one site.
+
+| Grade | Meaning |
+|---|---|
+| **G0** | Read the page only |
+| **G1** | Fill the box; **you** click the site's Post button |
+| **G2** | Click Post for an item you approved word for word, for that exact place (from the second release) |
+
+The effective grade is the lowest of the bundled site policy, the live site policy and your own
+setting.
+
+---
+
+## Approval
+
+Your yes to **one exact text for one exact destination**, given with the Approve button in
+`ext.competer.xyz` or in a Telegram Mini App card. From the second release it is signed by the
+panel's server and checked by the extension before anything is posted. A chat reply ("ok") is never
+an approval.
+
+---
+
+## Site policy
+
+The per-hostname rules the extension follows: blocked or not, maximum grade, daily cap and minimum
+spacing. A **bundled** copy ships in each release and is the ceiling. A **live** copy from
+`ext.competer.xyz` can only tighten it or add recommended destinations. See
+[PLAN.md](PLAN.md#site-policy-c9).
+
+---
+
+## Adapter
+
+A small module that knows one site: where its compose box is, where its character counter sits, and
+where the community rules are shown. `generic` handles any page; `discourse` handles every forum
+running the Discourse software.
+
+---
+
+## AMO
+
+**addons.mozilla.org**, Mozilla's add-on store. It also signs every Firefox extension; even one that
+is not publicly listed ("unlisted") must be signed there to install permanently.
+
+---
+
+## `data_collection_permissions`
+
+The key in a Firefox extension's manifest (`browser_specific_settings.gecko.data_collection_permissions`)
+in which the extension declares what kinds of personal data it sends off the device. Mozilla's
+categories include `websiteContent` (text of pages), `personallyIdentifyingInfo` (names, profiles),
+`personalCommunications` (messages) and `websiteActivity` (what you do on sites). Firefox shows the
+declaration at install, and AMO refuses new extensions without it.
+
+---
+
+## Minify
+
+To compress code into short, unreadable one-liners to save bytes. Reviewers must read an extension's
+code, so C4br's Firefox build is **not** minified, and the source is uploaded with a build script.
+
+---
+
+## AEO
+
+**Answer Engine Optimization**: making sure AI assistants (ChatGPT, Claude, Perplexity, Gemini,
+Google's AI answers) mention your brand and cite your pages. Also called GEO or LLMO. It is the
+reason "answer where the question is asked" is a core use case: AI answers cite community threads.
