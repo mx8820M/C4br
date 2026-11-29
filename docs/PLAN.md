@@ -307,7 +307,7 @@ Deny fast, every action, no exceptions. **Any thrown error means deny. Never fai
 
 | Layer | Who sets it | May it loosen? | Where it lives |
 |---|---|---|---|
-| **Hard blocklist:** `about:`, `chrome:`, `moz-extension:`, `chrome-extension:`, `file:`, login pages of identity providers, banking and payment, government, password managers | compiled in | never | `core/policy/blocklist.ts` |
+| **Hard blocklist:** non-web schemes (`about:`, `chrome:`, `moz-extension:`, `file:` …), identity-provider sign-in pages, payment, password managers, extension stores, government suffixes (`*.gov` …). Banks can't be listed one by one: they are protected by the allowlist itself plus live blocks | compiled in | never | `core/policy/blocklist.ts` |
 | **Bundled site policy:** per hostname, `maxGrade`, `dailyCap`, `minSpacingSeconds`, notes | each release, reviewed in this public repo | it *is* the ceiling | `extension/site-policy.json` |
 | **Live site policy:** blocked hostnames, lower caps, recommended destinations | admins in the panel, from user proposals | **no**: tighten-only | `ext.competer.xyz/api/public/site-policy` |
 | **User settings:** the hostname allowlist, the user's own stricter caps | the user | only within the layers above | browser permissions + `chrome.storage` |

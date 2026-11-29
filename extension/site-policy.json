@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "defaults": { "maxGrade": 1, "dailyCap": 10, "minSpacingSeconds": 120 },
+  "rules": [
+    { "host": "www.reddit.com", "maxGrade": 1, "dailyCap": 5, "minSpacingSeconds": 600, "note": "Self-promotion rules differ per subreddit; read the rules shown before posting." },
+    { "host": "old.reddit.com", "maxGrade": 1, "dailyCap": 5, "minSpacingSeconds": 600, "note": "Same account limits as www.reddit.com." },
+    { "host": "www.producthunt.com", "maxGrade": 1, "dailyCap": 10, "minSpacingSeconds": 300, "note": "Comments and discussions only. Never ask for votes." },
+    { "host": "www.indiehackers.com", "maxGrade": 1, "dailyCap": 10, "minSpacingSeconds": 300 },
+
+    { "host": "www.linkedin.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Native provider: CompeteR posts through its own integration." },
+    { "host": "x.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Native provider (planned)." },
+    { "host": "twitter.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Native provider (planned)." },
+    { "host": "web.telegram.org", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Native provider: CompeteR-TG sends through its own integration." },
+    { "host": "www.instagram.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Native provider." },
+    { "host": "web.whatsapp.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Native provider (planned)." },
+    { "host": "www.facebook.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Native provider (planned)." },
+    { "host": "discord.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Self-bots are banned." },
+    { "host": "news.ycombinator.com", "maxGrade": 0, "dailyCap": 0, "minSpacingSeconds": 0, "note": "Promotion is against its guidelines." }
+  ]
+}
