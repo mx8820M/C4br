@@ -86,6 +86,8 @@ export const DENY_CODES = [
   'LIMIT_EXCEEDED',
   'COOLDOWN',
   'APPROVAL_INVALID',
+  'CONSENT_DENIED',
+  'NOT_AVAILABLE',
   'INTERNAL_ERROR',
 ] as const;
 export type DenyCode = (typeof DENY_CODES)[number];
@@ -100,3 +102,28 @@ export function checkEnvelope(
   if (Math.abs(now - parsed.data.ts) > MAX_SKEW_MS) return { ok: false, code: 'STALE' };
   return { ok: true, request: parsed.data };
 }
+
+/** Handshake and housekeeping kinds, handled before the permission checklist. */
+export const CONTROL_KINDS = ['hello', 'session.open', 'session.status', 'session.close', 'host.request'] as const;
+export type ControlKind = (typeof CONTROL_KINDS)[number];
+
+/** The reply the gateway posts back to the page. */
+export type Reply =
+  | { channel: typeof CHANNEL; v: 1; dir: 'e2p'; replyTo: string; ok: true; result: unknown; auditId?: string }
+  | { channel: typeof CHANNEL; v: 1; dir: 'e2p'; replyTo: string; ok: false; code: DenyCode; detail?: string };
+
+/** Unsolicited events (e.g. a consent decision), pushed from the background to the page. */
+export interface PushEvent {
+  channel: typeof CHANNEL;
+  v: 1;
+  dir: 'e2p';
+  event: 'ready' | 'consent.decided';
+  data: unknown;
+}
+
+export const ok = (replyTo: string, result: unknown, auditId?: string): Reply => ({
+  channel: CHANNEL, v: 1, dir: 'e2p', replyTo, ok: true, result, ...(auditId ? { auditId } : {}),
+});
+export const fail = (replyTo: string, code: DenyCode, detail?: string): Reply => ({
+  channel: CHANNEL, v: 1, dir: 'e2p', replyTo, ok: false, code, ...(detail ? { detail } : {}),
+});

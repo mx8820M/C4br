@@ -1,0 +1,5 @@
+<!doctype html><html><body><h1>fake panel</h1><script>
+window.log=[];window.addEventListener('message',e=>{if(e.data&&e.data.dir==='e2p')window.log.push(e.data)});
+let n=0;window.send=(kind,payload={},extra={})=>{const m={channel:'c4br.v1',v:1,msgId:'m'+(++n),ts:Date.now(),dir:'p2e',kind,appId:'competer-ext',nonce:'n'+n,payload,...extra};window.postMessage(m,location.origin);return m.msgId};
+window.reply=id=>window.log.find(x=>x.replyTo===id);
+</script></body></html>
