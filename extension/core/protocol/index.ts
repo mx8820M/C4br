@@ -104,7 +104,7 @@ export function checkEnvelope(
 }
 
 /** Handshake and housekeeping kinds, handled before the permission checklist. */
-export const CONTROL_KINDS = ['hello', 'session.open', 'session.status', 'session.close', 'host.request'] as const;
+export const CONTROL_KINDS = ['hello', 'session.open', 'session.status', 'session.close', 'host.request', 'data.request'] as const;
 export type ControlKind = (typeof CONTROL_KINDS)[number];
 
 /** The reply the gateway posts back to the page. */

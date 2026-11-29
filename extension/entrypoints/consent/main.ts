@@ -63,6 +63,25 @@ async function render() {
     deny.onclick = () => decide(false);
     row.append(deny, allow);
     app.append(row);
+  } else if (c.type === 'data') {
+    app.append(el('p', 'to receive text from pages you act on:'));
+    app.append(el('p', 'When you use “Open and prefill” or “Answer this thread”, C4br sends the community’s rules, the box’s character limit and, if asked, the thread you are answering to your CompeteR account, so the draft fits. Only from sites you allowed, only when you start it.'));
+    app.append(el('p', 'Firefox will ask you to confirm. You can turn it off any time in about:addons.', 'muted'));
+    const row = el('div', undefined, 'row');
+    const allow = el('button', 'Allow', 'primary');
+    const deny = el('button', 'Not now');
+    allow.onclick = async () => {
+      let granted = false;
+      try {
+        granted = await browser.permissions.request({ data_collection: ['websiteContent'] } as never);
+      } catch {
+        granted = false;
+      }
+      await decide(granted, { granted });
+    };
+    deny.onclick = () => decide(false);
+    row.append(deny, allow);
+    app.append(row);
   } else {
     app.append(el('p', 'to let C4br work on this site:'), el('h2', c.host ?? '', 'origin'));
     app.append(el('p', 'Your browser will ask you to confirm. You can revoke it at any time in the browser’s extension settings.', 'muted'));

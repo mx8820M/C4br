@@ -4,11 +4,14 @@
  */
 import { browser } from 'wxt/browser';
 import bundledJson from '../site-policy.json';
-import { decideConsent, route, type RouterDeps } from '../core/router';
+import { decideConsent, route, type ExecResult, type RouterDeps } from '../core/router';
 import { Store } from '../core/storage/store';
 import { BundledPolicySchema } from '../core/policy/site-policy';
 import { DEV_REGISTRY, PROD_REGISTRY, originPermission } from '../core/app/registry';
 import { CAPABILITIES, type Capability } from '../core/protocol';
+import { matchHost, parseHost, toOriginPattern } from '../core/policy/hostname';
+import { effectiveRule } from '../core/policy/site-policy';
+import { allowHost, removeHost } from '../core/hosts';
 
 export const GATEWAY_SCRIPT_ID = 'c4br-gateway';
 
@@ -45,15 +48,41 @@ export default defineBackground(() => {
     async pushToTab(tabId, event, data) {
       await browser.tabs.sendMessage(tabId, { type: 'c4br.push', event, data });
     },
-    async execute(capability, _request, target) {
+    async hasDataConsent() {
+      // Firefox reports optional data-collection grants here; Chrome has no such concept.
+      const all = (await browser.permissions.getAll()) as { data_collection?: string[] };
+      return Array.isArray(all.data_collection) ? all.data_collection.includes('websiteContent') : import.meta.env.BROWSER !== 'firefox';
+    },
+    async execute(capability, payload, target) {
       if (capability === 'page.navigate') {
         const tab = await browser.tabs.create({ url: target.url, active: true });
         return { ok: true, result: { tabId: tab.id ?? null } };
       }
-      // page.read / page.fill arrive with the agent and adapters (R1 step 5–6).
-      return { ok: false, code: 'NOT_AVAILABLE', detail: `${capability} lands with the agent` };
+      if (target.tabId === null) return { ok: false, code: 'BAD_TARGET' };
+      if (capability === 'page.submit') return { ok: false, code: 'NOT_AVAILABLE', detail: 'G2 arrives in R2' };
+      return runAgent(target.tabId, capability === 'page.read' ? { op: 'read', ...payload } : { op: 'fill', ...payload });
     },
   };
+
+  /**
+   * Inject the agent into the target tab's top frame (only now, after every check passed),
+   * then hand it one operation. Repeat injections are harmless: the agent guards itself.
+   */
+  async function runAgent(tabId: number, msg: Record<string, unknown>): Promise<ExecResult> {
+    try {
+      await browser.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['/content-scripts/agent.js'] });
+      const res = (await browser.tabs.sendMessage(tabId, { type: 'c4br.agent', ...msg }, { frameId: 0 })) as
+        | { ok: true; result: unknown }
+        | { ok: false; reason: string; detail?: string }
+        | undefined;
+      if (!res) return { ok: false, code: 'INTERNAL_ERROR', detail: 'agent did not answer' };
+      if (res.ok) return { ok: true, result: res.result };
+      const code = res.reason === 'readback_mismatch' ? 'INTERNAL_ERROR' : 'BAD_TARGET';
+      return { ok: false, code, detail: res.detail ? `${res.reason}: ${res.detail}` : res.reason };
+    } catch (e) {
+      return { ok: false, code: 'INTERNAL_ERROR', detail: e instanceof Error ? e.message : String(e) };
+    }
+  }
 
   /** Keep the gateway registered on exactly the app origins the browser has granted. */
   async function syncGateway() {
@@ -67,6 +96,37 @@ export default defineBackground(() => {
         { id: GATEWAY_SCRIPT_ID, matches: granted, js: ['content-scripts/gateway.js'], runAt: 'document_start', persistAcrossSessions: true },
       ]);
     }
+  }
+
+  const hostDeps = { now: () => Date.now(), store, hasPermission: (o: string) => browser.permissions.contains({ origins: [o] }) };
+
+  /** The popup's "This tab" section: the active tab's hostname and where it stands. */
+  async function tabInfo() {
+    const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+    const host = tab?.url ? parseHost(tab.url) : null;
+    if (!host) return { host: null };
+    const state = await store.read();
+    const rule = effectiveRule(host, bundled, state.live, state.settings.rules);
+    const allowed = state.settings.allowedHosts.some((p) => matchHost(p, host));
+    const permitted = await browser.permissions.contains({ origins: [toOriginPattern(host)] });
+    return { host, allowed, permitted, rule };
+  }
+
+  /**
+   * Popup Diagnostics: read the active tab, only if its hostname is allowed and the browser
+   * still holds the permission. Nothing leaves the extension; the result is shown in the popup.
+   */
+  async function diagnose() {
+    const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+    const host = tab?.url ? parseHost(tab.url) : null;
+    if (!tab?.id || !host) return { ok: false, detail: 'This tab is not a web page.' };
+    const state = await store.read();
+    if (!state.settings.allowedHosts.some((p) => matchHost(p, host))) return { ok: false, detail: `${host} is not in your allowed sites.` };
+    if (!(await browser.permissions.contains({ origins: [toOriginPattern(host)] }))) return { ok: false, detail: `The browser has no permission for ${host}.` };
+    const rule = effectiveRule(host, bundled, state.live, state.settings.rules);
+    if (rule.blocked) return { ok: false, detail: `${host} is blocked (${rule.blockedBy}).` };
+    const res = await runAgent(tab.id, { op: 'read', include: ['context'], diagnose: true });
+    return res.ok ? { ok: true, host, rule, result: res.result } : { ok: false, detail: res.detail ?? res.code };
   }
 
   browser.runtime.onInstalled.addListener(() => void syncGateway());
@@ -101,6 +161,10 @@ export default defineBackground(() => {
       return store.update((s) => ({ state: { ...s, settings: { ...s.settings, enabled: (m as { enabled?: boolean }).enabled === true } }, result: true }));
     }
     if (m?.type === 'c4br.gateway.sync') return syncGateway().then(() => true);
+    if (m?.type === 'c4br.diagnose') return diagnose();
+    if (m?.type === 'c4br.tab.info') return tabInfo();
+    if (m?.type === 'c4br.host.allow') return allowHost(hostDeps, (m as { host?: unknown }).host);
+    if (m?.type === 'c4br.host.remove') return removeHost(hostDeps, (m as { host?: unknown }).host);
     return undefined;
   });
 });

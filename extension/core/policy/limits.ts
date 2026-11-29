@@ -11,6 +11,9 @@
 import type { Limits } from './site-policy';
 
 export const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
+/** Runaway guard for page reads (docs/PLAN.md, Quotas). */
+export const READS_PER_HOUR = 120;
 
 export interface LimitState {
   /** `${action}|${host}|${windowStart}` → count of successful actions in that window. */
@@ -27,7 +30,8 @@ export function windowStart(now: number, windowMs: number = DAY_MS): number {
   return Math.floor(now / windowMs) * windowMs;
 }
 
-const countKey = (action: LimitAction, host: string, now: number) => `${action}|${host}|${windowStart(now)}`;
+const countKey = (action: LimitAction, host: string, now: number) =>
+  `${action}|${host}|${windowStart(now, action === 'read' ? HOUR_MS : DAY_MS)}`;
 const attemptKey = (action: LimitAction, host: string) => `${action}|${host}`;
 
 export type LimitVerdict =
@@ -36,11 +40,14 @@ export type LimitVerdict =
   | { ok: false; code: 'COOLDOWN'; retryInMs: number };
 
 /**
- * Reads are not capped per day (only runaway protection elsewhere); fills and submits are.
- * Spacing applies to fills and submits.
+ * Reads: at most READS_PER_HOUR per host, no spacing. Fills and submits: the site's daily
+ * cap and minimum spacing.
  */
 export function checkLimit(state: LimitState, action: LimitAction, host: string, limits: Limits, now: number): LimitVerdict {
-  if (action === 'read') return { ok: true };
+  if (action === 'read') {
+    const used = state.counts[countKey('read', host, now)] ?? 0;
+    return used >= READS_PER_HOUR ? { ok: false, code: 'LIMIT_EXCEEDED', used, cap: READS_PER_HOUR } : { ok: true };
+  }
   const used = state.counts[countKey(action, host, now)] ?? 0;
   if (used >= limits.dailyCap) return { ok: false, code: 'LIMIT_EXCEEDED', used, cap: limits.dailyCap };
   const last = state.lastAttempt[attemptKey(action, host)];
@@ -59,7 +66,6 @@ export function stampAttempt(state: LimitState, action: LimitAction, host: strin
 
 /** Count a success (call after executing). Returns a new state. */
 export function commitSuccess(state: LimitState, action: LimitAction, host: string, now: number): LimitState {
-  if (action === 'read') return state;
   const key = countKey(action, host, now);
   return { ...state, counts: { ...state.counts, [key]: (state.counts[key] ?? 0) + 1 } };
 }

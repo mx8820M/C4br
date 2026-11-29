@@ -26,6 +26,7 @@ function setup(over: Partial<RouterDeps> = {}) {
     hasPermission: async (o) => granted.has(o),
     tabUrl: async (id) => (id === TARGET_TAB ? 'https://www.reddit.com/r/SaaS/comments/abc' : null),
     pushToTab: async (_tab, event, data) => void pushed.push({ event, data }),
+    hasDataConsent: async () => true,
     execute: vi.fn(async (cap) => { executed.push(cap); return { ok: true, result: { done: cap } }; }),
     ...over,
   };
@@ -112,7 +113,7 @@ describe('router: actions', () => {
   }
   it('runs an allowed fill, counts it and logs it', async () => {
     const { s, sessionId } = await ready();
-    const r = await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB }, { sessionId }), s.fromApp);
+    const r = await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fieldKey: 'fk_1', text: 'Hello r/SaaS' }, { sessionId }), s.fromApp);
     expect(r).toMatchObject({ ok: true, result: { done: 'page.fill' } });
     expect(r.ok && r.auditId).toBeTruthy();
     const st = await s.deps.store.read();
@@ -121,8 +122,8 @@ describe('router: actions', () => {
   });
   it('spacing stops a second fill right away, and the refusal is logged without executing', async () => {
     const { s, sessionId } = await ready();
-    await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB }, { sessionId }), s.fromApp);
-    const r = await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB }, { sessionId }), s.fromApp);
+    await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fieldKey: 'fk_1', text: 'Hello r/SaaS' }, { sessionId }), s.fromApp);
+    const r = await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fieldKey: 'fk_1', text: 'Hello r/SaaS' }, { sessionId }), s.fromApp);
     expect(r).toMatchObject({ ok: false, code: 'COOLDOWN' });
     expect(s.executed).toEqual(['page.fill']);
     expect((await s.deps.store.read()).audit.at(-1)).toMatchObject({ outcome: 'denied', code: 'COOLDOWN' });
@@ -140,6 +141,27 @@ describe('router: actions', () => {
     const { s, sessionId } = await ready();
     expect((await route(s.deps, s.msg('page.navigate', { url: 'https://www.reddit.com/r/SaaS/submit' }, { sessionId }), s.fromApp)).ok).toBe(true);
     expect(await route(s.deps, s.msg('page.navigate', { url: 'https://evil.com/?r=www.reddit.com' }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'HOST_DENIED' });
+  });
+  it('rejects malformed payloads before anything runs', async () => {
+    const { s, sessionId } = await ready();
+    for (const p of [{ tabId: TARGET_TAB }, { tabId: TARGET_TAB, fieldKey: 'k', text: '' }, { tabId: TARGET_TAB, fieldKey: 'k', text: 'x'.repeat(40_001) }, { tabId: -1, fieldKey: 'k', text: 'x' }]) {
+      expect(await route(s.deps, s.msg('page.fill', p, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_ENVELOPE' });
+    }
+    expect(s.executed).toEqual([]);
+  });
+  it('a read needs the data permission; data.request opens the consent window', async () => {
+    let consent = false;
+    const { s, sessionId } = await ready();
+    s.deps.hasDataConsent = async () => consent;
+    expect(await route(s.deps, s.msg('page.read', { tabId: TARGET_TAB }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'CONSENT_DENIED', detail: 'data_websiteContent' });
+    expect(s.executed).toEqual([]);
+    const r = await route(s.deps, s.msg('data.request'), s.fromApp);
+    expect(r).toMatchObject({ ok: true, result: { status: 'pending' } });
+    const id = (r as { result: { consentId: string } }).result.consentId;
+    expect((await decideConsent(s.deps, id, { approve: true, granted: true }))?.status).toBe('approved');
+    consent = true;
+    expect(await route(s.deps, s.msg('data.request'), s.fromApp)).toMatchObject({ ok: true, result: { status: 'approved' } });
+    expect((await route(s.deps, s.msg('page.read', { tabId: TARGET_TAB }, { sessionId }), s.fromApp)).ok).toBe(true);
   });
   it('the kill switch stops everything', async () => {
     const { s, sessionId } = await ready();

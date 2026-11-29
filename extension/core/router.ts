@@ -20,6 +20,7 @@ import {
   type Reply,
   type Request,
 } from './protocol';
+export type { Request };
 import { evaluate, type AppEntry, type Decision, type Session } from './policy/evaluate';
 import { isValidPattern, parseHost, toOriginPattern } from './policy/hostname';
 import { isHardBlocked } from './policy/blocklist';
@@ -60,14 +61,24 @@ export interface RouterDeps {
   tabUrl(tabId: number): Promise<string | null>;
   /** Push an event to the page in a tab (through its gateway). */
   pushToTab(tabId: number, event: string, data: unknown): Promise<void>;
-  /** Run an allowed action in the target tab. */
-  execute(capability: Capability, request: Request, target: { tabId: number | null; url: string }): Promise<ExecResult>;
+  /** Firefox: has the user granted the optional `websiteContent` data permission? Chrome: true. */
+  hasDataConsent(): Promise<boolean>;
+  /** Run an allowed action in the target tab, with its validated payload. */
+  execute(capability: Capability, payload: ActionPayload, target: { tabId: number | null; url: string }): Promise<ExecResult>;
 }
+
+const tabId = z.number().int().nonnegative();
+export const ActionPayloads = {
+  'page.read': z.object({ tabId, include: z.array(z.enum(['context'])).max(1).optional() }),
+  'page.fill': z.object({ tabId, fieldKey: z.string().min(1).max(128), text: z.string().min(1).max(40_000) }),
+  'page.navigate': z.object({ url: z.string().max(4096) }),
+  'page.submit': z.object({ tabId, fieldKey: z.string().min(1).max(128) }),
+} as const;
+export type ActionPayload = z.infer<(typeof ActionPayloads)[Capability]>;
 
 const SessionOpenPayload = z.object({ capabilities: z.array(z.enum(CAPABILITIES)).min(1).max(CAPABILITIES.length) });
 const SessionStatusPayload = z.object({ consentId: z.string().max(128) });
 const HostRequestPayload = z.object({ host: z.string().max(253) });
-const TargetPayload = z.object({ tabId: z.number().int().nonnegative().optional(), url: z.string().max(4096).optional() });
 
 const ACTION_OF: Record<Capability, LimitAction> = { 'page.read': 'read', 'page.navigate': 'read', 'page.fill': 'fill', 'page.submit': 'submit' };
 
@@ -136,9 +147,14 @@ async function control(deps: RouterDeps, kind: ControlKind, raw: unknown, sender
     return ok(msgId, { status: c.status, sessionId: c.sessionId ?? null, host: c.host ?? null });
   }
 
-  // session.open and host.request both create a pending consent and open the window.
+  // session.open, host.request and data.request create a pending consent and open the window.
   let consent: PendingConsent;
-  if (kind === 'session.open') {
+  if (kind === 'data.request') {
+    const state = await deps.store.read();
+    if (!liveSession(state, app.appId, tabId, now)) return fail(msgId, 'SESSION_MISSING');
+    if (await deps.hasDataConsent()) return ok(msgId, { status: 'approved' });
+    consent = { consentId: newId('cs', now), type: 'data', appId: app.appId, origin, tabId, createdAt: now, status: 'pending' };
+  } else if (kind === 'session.open') {
     const p = SessionOpenPayload.safeParse(req.payload);
     if (!p.success) return fail(msgId, 'BAD_ENVELOPE', 'payload');
     // Never ask the user for more than the registry allows this app.
@@ -201,6 +217,8 @@ export async function decideConsent(
         next = { ...next, sessions: [...next.sessions.filter((x) => !(x.appId === c.appId && x.tabId === c.tabId) && x.expiresAt > now), session] };
         updated = { ...c, status: 'approved', sessionId: session.sessionId };
       }
+    } else if (c.type === 'data') {
+      updated = { ...c, status: decision.granted === true ? 'approved' : 'denied' };
     } else {
       if (decision.granted !== true || !c.host) {
         updated = { ...c, status: 'denied' };
@@ -224,16 +242,15 @@ export async function decideConsent(
 
 async function action(deps: RouterDeps, capability: Capability, raw: unknown, sender: Sender, msgId: string): Promise<Reply> {
   const now = deps.now();
-  const payload = TargetPayload.safeParse((raw as { payload?: unknown })?.payload ?? {});
+  const payload = ActionPayloads[capability].safeParse((raw as { payload?: unknown })?.payload ?? {});
   if (!payload.success) return fail(msgId, 'BAD_ENVELOPE', 'payload');
 
   // page.navigate targets a URL to open; every other action targets an existing tab.
   let targetUrl: string | null;
   let tabId: number | null = null;
-  if (capability === 'page.navigate') {
-    targetUrl = payload.data.url ?? null;
+  if ('url' in payload.data) {
+    targetUrl = payload.data.url;
   } else {
-    if (payload.data.tabId === undefined) return fail(msgId, 'BAD_TARGET', 'tabId');
     tabId = payload.data.tabId;
     targetUrl = await deps.tabUrl(tabId);
   }
@@ -264,9 +281,15 @@ async function action(deps: RouterDeps, capability: Capability, raw: unknown, se
     return { ...fail(msgId, decision.code, decision.detail), auditId } as Reply;
   }
 
+  // Reading sends page text to the app: Firefox's optional data permission must be granted.
+  if (capability === 'page.read' && !(await deps.hasDataConsent())) {
+    const auditId = await audit(deps, { appId, origin: sender.origin ?? null, kind: capability, host: decision.host, outcome: 'denied', code: 'CONSENT_DENIED', detail: 'data_websiteContent' });
+    return { ...fail(msgId, 'CONSENT_DENIED', 'data_websiteContent'), auditId } as Reply;
+  }
+
   const act = ACTION_OF[capability];
   await deps.store.update((s) => ({ state: { ...s, limits: stampAttempt(s.limits, act, decision.host, now) }, result: null }));
-  const res = await deps.execute(capability, decision.request, { tabId, url: targetUrl });
+  const res = await deps.execute(capability, payload.data, { tabId, url: targetUrl });
   if (res.ok) {
     await deps.store.update((s) => ({ state: { ...s, limits: pruneLimitState(commitSuccess(s.limits, act, decision.host, now), now) }, result: null }));
   }

@@ -18,7 +18,7 @@ export const STATE_KEY = 'c4br.state';
 
 export interface PendingConsent {
   consentId: string;
-  type: 'session' | 'host';
+  type: 'session' | 'host' | 'data';
   appId: string;
   origin: string;
   tabId: number;

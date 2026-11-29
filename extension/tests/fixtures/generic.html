@@ -1,0 +1,31 @@
+<!doctype html><html><head><title>Generic form</title></head><body>
+<main>
+  <label for="t1">Your post</label>
+  <textarea id="t1" maxlength="500"></textarea>
+
+  <div class="box">
+    <textarea id="t2" aria-label="Comment"></textarea>
+    <span class="count">0/300</span>
+  </div>
+
+  <div class="box2">
+    <input id="t3" type="text" placeholder="Headline" />
+    <small>120 characters left</small>
+  </div>
+
+  <textarea id="t4" aria-describedby="h4" placeholder="Bio"></textarea>
+  <p id="h4">Maximum 160 characters.</p>
+
+  <textarea id="t5" placeholder="Up to 50 words"></textarea>
+
+  <div id="t6" contenteditable="true" aria-label="Rich text"><p>old <b>text</b></p></div>
+
+  <textarea id="hidden" style="display:none"></textarea>
+  <textarea id="disabled" disabled></textarea>
+  <input id="pw" type="password" />
+  <div hidden><textarea id="inhidden"></textarea></div>
+
+  <host-el id="shadow-host"></host-el>
+  <button id="submit" type="submit">Post</button>
+</main>
+</body></html>
