@@ -57,6 +57,36 @@ async function render() {
   app.append(el('h2', 'Sites you allowed'));
   app.append(v.settings.allowedHosts.length ? el('p', v.settings.allowedHosts.join(', '), 'origin') : el('p', 'None yet. Sites are added one at a time, when you first use them.', 'muted'));
 
+  app.append(el('h2', 'Diagnostics'));
+  const diag = el('button', 'Diagnose this tab');
+  const out = el('div');
+  diag.onclick = async () => {
+    out.replaceChildren(el('p', 'Reading…', 'muted'));
+    const r = (await browser.runtime.sendMessage({ type: 'c4br.diagnose' })) as {
+      ok: boolean; detail?: string; host?: string;
+      rule?: { maxGrade: number; dailyCap: number; minSpacingSeconds: number };
+      result?: { adapterId: string; meta: { community: string | null }; rules: { text: string } | null; fields: Array<{ label: string; kind: string; maxChars: number | null; maxWords: number | null; maxCharsSource: string | null }>; fixture?: string };
+    };
+    out.replaceChildren();
+    if (!r.ok || !r.result) { out.append(el('p', r.detail ?? 'Not available here.', 'no')); return; }
+    const res = r.result;
+    out.append(el('p', `${r.host} · adapter ${res.adapterId}${res.meta.community ? ' · ' + res.meta.community : ''} · grade G${r.rule?.maxGrade}, ${r.rule?.dailyCap}/day, ${r.rule?.minSpacingSeconds}s apart`));
+    const t = el('table');
+    for (const f of res.fields) {
+      const tr = el('tr');
+      tr.append(el('td', f.label), el('td', f.kind), el('td', f.maxChars ? `${f.maxChars} chars` : f.maxWords ? `${f.maxWords} words` : 'no limit found'), el('td', f.maxCharsSource ?? ''));
+      t.append(tr);
+    }
+    out.append(res.fields.length ? t : el('p', 'No boxes found.', 'muted'));
+    out.append(el('p', res.rules ? `Rules: ${res.rules.text.slice(0, 200)}${res.rules.text.length > 200 ? '…' : ''}` : 'No rules found.', 'muted'));
+    if (res.fixture) {
+      const copy = el('button', 'Copy page as test fixture');
+      copy.onclick = async () => { await navigator.clipboard.writeText(res.fixture!); copy.textContent = 'Copied'; };
+      out.append(copy);
+    }
+  };
+  app.append(diag, out);
+
   app.append(el('h2', 'Activity'));
   if (!v.audit.length) app.append(el('p', 'Nothing yet.', 'muted'));
   else {

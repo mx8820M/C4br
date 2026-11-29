@@ -14,9 +14,9 @@ export default defineConfig({
       'Helps you publish your own content on websites you choose: it fills in drafts you approved in CompeteR, only on sites you allow, and shows you everything it did.',
     permissions: ['storage', 'scripting', 'tabs', 'alarms'],
     optional_host_permissions: ['https://*/*'],
-    // Development builds only: the panel on http://localhost:3000 is granted at install, so the
-    // gateway works without a prompt (and in automated tests). Never in a store build.
-    ...(mode === 'development' ? { host_permissions: ['http://localhost/*'] } : {}),
+    // Development builds only: the panel on http://localhost:3000 and the e2e test sites are
+    // granted at install, so automated tests need no prompt. Never in a store build.
+    ...(mode === 'development' ? { host_permissions: ['http://localhost/*', 'https://*.c4br-e2e.test/*'] } : {}),
     ...(browser === 'firefox'
       ? {
           browser_specific_settings: {

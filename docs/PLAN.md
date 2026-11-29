@@ -407,6 +407,7 @@ export interface Adapter {
     pathExclude?: string[];
   };
   readonly provides: readonly Capability[];   // the engine intersects this with the grant
+  detect?(doc: Document): boolean;            // forum software on any hostname (Discourse)
 
   readMeta?(ctx: AdapterContext): PageMeta | null;            // community name, thread title
   readRules?(ctx: AdapterContext): CommunityRules | null;     // the rules text shown on the page
@@ -423,8 +424,8 @@ Dispatch is **ranked by specificity**: more host labels first, then a longer pat
 | Adapter | Covers | Notes |
 |---|---|---|
 | `generic` | any `textarea` or `contenteditable` box on an allowed hostname | the fallback: labels, `maxlength`, live counters |
-| `reddit` | post and comment boxes on `www.reddit.com`; the community's rules shown on the page | new work: CompeteR-2's old `extension/content/reddit_scraper.js` only *reads posts* |
-| `discourse` | every forum running Discourse (shared markup) | one adapter, many forums |
+| `reddit` | post and comment boxes on `www.reddit.com`; the community's rules from Reddit's own `/r/<sub>/about/rules.json`, fetched same-origin in the user's tab | new work: CompeteR-2's old `extension/content/reddit_scraper.js` only *reads posts* |
+| `discourse` | every forum running Discourse, **detected** by its generator meta tag on any hostname the user allowed | one adapter, many forums |
 | `producthunt` | comment and discussion boxes | no voting, ever |
 | `indiehackers` | post and comment boxes | |
 

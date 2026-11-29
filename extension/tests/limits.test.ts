@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_MS, checkLimit, commitSuccess, emptyLimitState, pruneLimitState, stampAttempt } from '../core/policy/limits';
+import { DAY_MS, READS_PER_HOUR, checkLimit, commitSuccess, emptyLimitState, pruneLimitState, stampAttempt } from '../core/policy/limits';
 import { Mutex } from '../core/storage/mutex';
 
 const L = { maxGrade: 1 as const, dailyCap: 2, minSpacingSeconds: 60 };
@@ -23,6 +23,13 @@ describe('limits', () => {
     const z = { ...L, dailyCap: 0 };
     expect(checkLimit(emptyLimitState(), 'fill', 'h.com', z, T).ok).toBe(false);
     expect(checkLimit(emptyLimitState(), 'read', 'h.com', z, T).ok).toBe(true);
+  });
+  it('caps reads per hour per host', () => {
+    let s = emptyLimitState();
+    for (let i = 0; i < READS_PER_HOUR; i++) s = commitSuccess(s, 'read', 'h.com', T);
+    expect(checkLimit(s, 'read', 'h.com', L, T)).toMatchObject({ ok: false, code: 'LIMIT_EXCEEDED' });
+    expect(checkLimit(s, 'read', 'other.com', L, T).ok).toBe(true);
+    expect(checkLimit(s, 'read', 'h.com', L, T + 3_600_000).ok).toBe(true);
   });
   it('prunes old windows', () => {
     const s = commitSuccess(emptyLimitState(), 'fill', 'h.com', T);
