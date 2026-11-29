@@ -11,6 +11,7 @@ import { DEV_REGISTRY, PROD_REGISTRY, originPermission } from '../core/app/regis
 import { CAPABILITIES, type Capability } from '../core/protocol';
 import { matchHost, parseHost, toOriginPattern } from '../core/policy/hostname';
 import { effectiveRule } from '../core/policy/site-policy';
+import { allowHost, removeHost } from '../core/hosts';
 
 export const GATEWAY_SCRIPT_ID = 'c4br-gateway';
 
@@ -97,6 +98,20 @@ export default defineBackground(() => {
     }
   }
 
+  const hostDeps = { now: () => Date.now(), store, hasPermission: (o: string) => browser.permissions.contains({ origins: [o] }) };
+
+  /** The popup's "This tab" section: the active tab's hostname and where it stands. */
+  async function tabInfo() {
+    const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
+    const host = tab?.url ? parseHost(tab.url) : null;
+    if (!host) return { host: null };
+    const state = await store.read();
+    const rule = effectiveRule(host, bundled, state.live, state.settings.rules);
+    const allowed = state.settings.allowedHosts.some((p) => matchHost(p, host));
+    const permitted = await browser.permissions.contains({ origins: [toOriginPattern(host)] });
+    return { host, allowed, permitted, rule };
+  }
+
   /**
    * Popup Diagnostics: read the active tab, only if its hostname is allowed and the browser
    * still holds the permission. Nothing leaves the extension; the result is shown in the popup.
@@ -147,6 +162,9 @@ export default defineBackground(() => {
     }
     if (m?.type === 'c4br.gateway.sync') return syncGateway().then(() => true);
     if (m?.type === 'c4br.diagnose') return diagnose();
+    if (m?.type === 'c4br.tab.info') return tabInfo();
+    if (m?.type === 'c4br.host.allow') return allowHost(hostDeps, (m as { host?: unknown }).host);
+    if (m?.type === 'c4br.host.remove') return removeHost(hostDeps, (m as { host?: unknown }).host);
     return undefined;
   });
 });

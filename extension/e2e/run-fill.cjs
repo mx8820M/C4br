@@ -17,6 +17,14 @@ const assert = (c, m) => { if (!c) { console.error('FAIL:', m); process.exitCode
     for (let i = 0; i < 40; i++) { const r = await app.evaluate((x) => window.reply(x), id); if (r) return r; await app.waitForTimeout(100); }
     return null;
   };
+  const pageFor = async (prefix) => {
+    for (let i = 0; i < 50; i++) {
+      const p = ctx.pages().find((x) => x.url().startsWith(prefix));
+      if (p) { await p.waitForLoadState('domcontentloaded'); return p; }
+      await app.waitForTimeout(100);
+    }
+    throw new Error('tab never opened: ' + prefix);
+  };
   const approve = async () => {
     let c; for (let i = 0; i < 30 && !c; i++) { c = ctx.pages().find((p) => p.url().includes('consent.html') && !p.isClosed()); if (!c) await app.waitForTimeout(100); }
     await c.waitForSelector('button.primary'); await c.click('button.primary'); await app.waitForTimeout(800);
@@ -31,7 +39,7 @@ const assert = (c, m) => { if (!c) { console.error('FAIL:', m); process.exitCode
   r = await call('page.navigate', { url: 'https://forum.c4br-e2e.test/t/pricing/1' }, S);
   assert(r.ok && r.result.tabId, 'navigate opens the forum'); const tabId = r.result.tabId;
   await app.waitForTimeout(1200);
-  const forum = ctx.pages().find((p) => p.url().startsWith('https://forum.c4br-e2e.test'));
+  const forum = await pageFor('https://forum.c4br-e2e.test');
   r = await call('page.read', { tabId, include: ['context'] }, S);
   assert(r.ok, `page.read ok ${r.ok ? '' : r.code + ' ' + r.detail}`);
   if (r.ok) {
@@ -56,7 +64,7 @@ const assert = (c, m) => { if (!c) { console.error('FAIL:', m); process.exitCode
     assert((await call('host.request', { host: 'forum2.c4br-e2e.test' })).ok, 'second host requested'); await approve();
     r = await call('page.navigate', { url: 'https://forum2.c4br-e2e.test/t/pricing/2' }, S); const tab2 = r.result.tabId;
     await app.waitForTimeout(1200);
-    const forum2 = ctx.pages().find((p) => p.url().startsWith('https://forum2.c4br-e2e.test'));
+    const forum2 = await pageFor('https://forum2.c4br-e2e.test');
     const read2 = await call('page.read', { tabId: tab2 }, S);
     if (!read2.ok) console.log('     read2:', JSON.stringify(read2), 'nav:', JSON.stringify(r));
     const rich2 = read2.result.fields.find((f) => f.label === 'Rich reply');

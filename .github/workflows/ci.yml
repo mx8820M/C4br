@@ -22,3 +22,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm run zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c4br-extension-${{ github.sha }}
+          path: |
+            extension/.output/*-firefox.zip
+            extension/.output/*-chrome.zip
+          if-no-files-found: error

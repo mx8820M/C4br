@@ -31,4 +31,4 @@ npm run dev:firefox
 | `e2e/` | Chromium checks against a fake panel and fake forums: handshake, and the full prefill flow |
 | `site-policy.json` | The bundled per-site ceiling, reviewed in this repo |
 
-See [../docs/PLAN.md](../docs/PLAN.md) for the design.
+See [../docs/PLAN.md](../docs/PLAN.md) for the design, and [TESTING.md](TESTING.md) to try it in Firefox by hand.
