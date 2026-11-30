@@ -1,0 +1,1 @@
+# Static files served at the panel root. Kept so the Docker image (COPY /app/public) always has the folder.
