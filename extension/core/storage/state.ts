@@ -40,6 +40,8 @@ export interface State {
   audit: AuditEntry[];
   live: LivePolicy | null;
   liveFetchedAt: number | null;
+  /** Live values ignored because they tried to loosen the bundled ceiling. */
+  liveIgnored: number;
 }
 
 export const defaultState = (): State => ({
@@ -51,6 +53,7 @@ export const defaultState = (): State => ({
   audit: [],
   live: null,
   liveFetchedAt: null,
+  liveIgnored: 0,
 });
 
 const SettingsSchema = z.object({
@@ -99,6 +102,7 @@ export function loadState(raw: unknown): State {
     audit: Array.isArray(doc.audit) ? (doc.audit as AuditEntry[]) : [],
     live: live.success ? live.data : null,
     liveFetchedAt: typeof doc.liveFetchedAt === 'number' ? doc.liveFetchedAt : null,
+    liveIgnored: typeof doc.liveIgnored === 'number' ? doc.liveIgnored : 0,
   };
 }
 

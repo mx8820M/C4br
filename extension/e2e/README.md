@@ -24,3 +24,13 @@ Connect, a refused navigate before allowing the site, `host.request`, navigate, 
 rules link, thread context, the box and its limit), fill with an exact read-back, no click on
 Post, the cooldown, and a rich-text fill on a second host. Test hosts `*.c4br-e2e.test` are
 served by Playwright and granted only in development builds.
+
+## The real panel's /extension page
+
+```bash
+cd ../panel && NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:9 NEXT_PUBLIC_SUPABASE_ANON_KEY=x NEXT_PUBLIC_APP_URL=http://localhost:3000 npx next build && npx next start -p 3000 &
+node e2e/run-panel.cjs "$PWD/.output/chrome-mv3-dev"
+```
+
+A dead Supabase address means "signed out", where `/extension` is the only page: it finds the
+extension, connects through its consent window, and shows the session.

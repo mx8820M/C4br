@@ -1,0 +1,25 @@
+# The C4br panel (ext.competer.xyz) on the CompeteR server, next to CompeteR-2 and CompeteR-TG.
+# Run from /opt/ext (or wherever the other stacks live):
+#   docker compose -p competer-ext -f docker-compose.ext.yml pull
+#   docker compose -p competer-ext -f docker-compose.ext.yml up -d
+#   docker exec nginx_proxy nginx -s reload      # every time (CompeteR-2 gotcha 11)
+services:
+  ext_panel:
+    image: l1toshareip/c4br-panel:latest
+    container_name: ext_panel
+    restart: unless-stopped
+    env_file: .env.ext            # SUPABASE_SERVICE_ROLE_KEY, ADMIN_EMAILS (never in git)
+    mem_limit: 512m               # like competer_tg_service; see CompeteR-2 docs/scalability.md
+    environment:
+      NODE_OPTIONS: --max-old-space-size=384
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks: [shared_competer_network]
+
+networks:
+  shared_competer_network:
+    external: true

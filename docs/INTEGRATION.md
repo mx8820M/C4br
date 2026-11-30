@@ -29,7 +29,8 @@ competer-learner, and which change belongs to which repo and release. Every item
 | **C4br** | `ext_` migrations, the panel image and its deploy; open-source readiness and the AMO listing |
 | **CompeteR-2** | **Delete the stale `extension/` folder.** Nothing in `src/` references it, and C4br replaces it |
 | **CompeteR-2** | **Split `/channels`:** LinkedIn channel settings move into `/voice`; the Reddit, X and Bluesky settings are handed to `ext.competer.xyz`. This is a UI move: the `channel_settings` rows stay in the same Supabase project |
-| **CompeteR-2** | **"Promote this post"** on a published post opens `ext.competer.xyz` with the post preselected; the app switch gets a third icon |
+| **CompeteR-2** | **"Promote this post"** on a published post opens `ext.competer.xyz` with the post preselected (8c); the app switch gets the puzzle-piece icon (mx8820M/CompeteR-2#105) |
+| **CompeteR-TG** | The app switch gets the puzzle-piece icon (#26, mx8820M/CompeteR-TG#27) |
 | **CompeteR-2** | **Public `/privacy` and `/policy` texts** through Admin → Website content and `/api/public`, for the marketing site (its own repo) to show |
 | **CompeteR-2** | **Deploy:** add `ext_panel` to `deploy/docker-compose.production.yml`, `https://ext.competer.xyz` to `AUTH_NEXT_ORIGINS`, and the nginx server block, certificate and DNS record on the server |
 
@@ -56,7 +57,7 @@ competer-learner, and which change belongs to which repo and release. Every item
 |---|---|---|---|
 | C4br | [#1](https://github.com/mx8820M/C4br/issues/1) | [#2](https://github.com/mx8820M/C4br/issues/2) | [#3](https://github.com/mx8820M/C4br/issues/3) |
 | CompeteR-2 | [#97](https://github.com/mx8820M/CompeteR-2/issues/97) | — | [#98](https://github.com/mx8820M/CompeteR-2/issues/98) |
-| CompeteR-TG | — | [#21](https://github.com/mx8820M/CompeteR-TG/issues/21) | [#22](https://github.com/mx8820M/CompeteR-TG/issues/22) |
+| CompeteR-TG | [#25](https://github.com/mx8820M/CompeteR-TG/issues/25) | [#21](https://github.com/mx8820M/CompeteR-TG/issues/21) | [#22](https://github.com/mx8820M/CompeteR-TG/issues/22) |
 | Competer-TG-bot | — | [#12](https://github.com/mx8820M/Competer-TG-bot/issues/12) | — |
 
 The app trackers are also sub-issues of the matching C4br tracker. Outside the releases:

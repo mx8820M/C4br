@@ -1,0 +1,79 @@
+@import '@mantine/core/styles.css';
+@import '@mantine/notifications/styles.css';
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.005em;
+}
+
+/* ---- Brand surface tokens (iPal palette), per color scheme ---- */
+:root {
+  --brand-green: #38d399;
+  --brand-cyan: #4cc9f0;
+  --brand-gradient: linear-gradient(120deg, var(--brand-green) 0%, var(--brand-cyan) 100%);
+}
+
+[data-mantine-color-scheme='light'] {
+  --mantine-color-body: #f6f8f8;
+  --surface: #ffffff;
+  --surface-border: rgba(5, 10, 14, 0.08);
+  --text-dim: #5d6e7a;
+}
+
+[data-mantine-color-scheme='dark'] {
+  --mantine-color-body: #050a0e;
+  --surface: #0d1620;
+  --surface-border: rgba(255, 255, 255, 0.08);
+  --text-dim: #97a3ad;
+}
+
+/* ---- Mono label / eyebrow utility (matches the brand's static surfaces) ---- */
+.mono-label {
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.eyebrow::before {
+  content: '';
+  display: inline-block;
+  width: 28px;
+  height: 1px;
+  background: var(--brand-green);
+}
+
+/* ---- Brand mark dot (green→cyan gradient with a hollow centre) ---- */
+.brand-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--brand-gradient);
+  box-shadow: 0 0 14px rgba(56, 211, 153, 0.4);
+  position: relative;
+  flex-shrink: 0;
+}
+.brand-mark::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: var(--mantine-color-body);
+}

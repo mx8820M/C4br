@@ -318,7 +318,9 @@ Deny fast, every action, no exceptions. **Any thrown error means deny. Never fai
   worst block things. A live entry that tries to raise a value is ignored and logged.
 - **Recommended destinations grant nothing by themselves.** They are suggestions in the panel; the
   user still allows each hostname through the browser's prompt.
-- **Fetching:** at startup and every 6 hours via `alarms`, validated with zod. A failed fetch keeps
+- **Fetching:** at startup, when the panel is connected, and every **48 hours** via `alarms`, without
+  cookies, and only if the browser already holds the panel origin's permission. Validated with
+  zod; a list with a lower version than the stored one is refused (no rolling back a block). A failed fetch keeps
   the last good copy, then falls back to the bundled list alone.
 - **Open item:** how the live list proves it is trustworthy (C9). Until then, admins publish only
   tighten-only changes, so the worst case is over-blocking.
@@ -486,8 +488,14 @@ preselected, and the panel's side menu gets the same app switch as CompeteR-2 an
   - Every server-only function gets `REVOKE ALL … FROM PUBLIC, anon, authenticated` (gotcha 15).
 - **RLS on every table.** Users see their own channels and actions. Curated destinations and the
   published policy are readable by all signed-in users and written only with the service role.
-- **Admin** is `profiles.is_admin` (mirrored from `ADMIN_EMAILS`), checked server-side, never by
-  hiding UI.
+- **Admin** is the panel's own `ADMIN_EMAILS` list, as in CompeteR-TG (`requireAdmin()` on every
+  `/api/admin` route), never by hiding UI. CompeteR-2's `profiles.is_admin` is not read.
+- **Site policy tables** (`001_ext_site_policy.sql`): `ext_policy_entries` and the append-only
+  `ext_policy_history`, whose newest id is the list's version. Service role only: RLS with no
+  policies, and table privileges revoked from `anon`/`authenticated`.
+- **Checked in CI:** `scripts/check-migrations.sh` applies every migration twice in a plain
+  database and in one with a CompeteR-2 stub, then runs `supabase/tests/rls_check.sql` and
+  `shared_check.sql`.
 - **Public repo, public schema.** The schema and the RLS policies are visible, which is fine,
   because security rests on RLS, not on secrecy. Secrets live only in the server's `env_file`.
 
@@ -495,19 +503,20 @@ preselected, and the panel's side menu gets the same app switch as CompeteR-2 an
 
 It follows CompeteR-2's `DEPLOYMENT.md`.
 
-- **Image:** C4br's `deploy.yml` builds `l1toshareip/c4br-panel` (`:latest` and `:<sha>`) and
-  pushes it to Docker Hub.
-- **Service:** `ext_panel` is added to `deploy/docker-compose.production.yml` (CompeteR-2 repo) on
-  `shared_competer_network`, with `mem_limit: 512m` like `competer_tg_service` and `env_file:` for
-  runtime secrets.
-- **nginx:** a server block for `ext.competer.xyz` on the server (`conf.d/`, kept on the server
-  like the other domains), with a certbot certificate and a Cloudflare DNS record.
+- **Image:** `.github/workflows/panel-image.yml` builds `l1toshareip/c4br-panel` (`:latest` and
+  `:<sha>`) from `panel/` and pushes it to Docker Hub, on main and `v*` tags.
+- **Service:** `deploy/docker-compose.ext.yml` runs `ext_panel` on `shared_competer_network` with
+  `mem_limit: 512m` like `competer_tg_service` and `env_file:` for runtime secrets (or the same
+  service in CompeteR-2's production compose, CompeteR-2 #103).
+- **nginx:** `deploy/nginx-ext.competer.xyz.conf` is the server block for `conf.d/` on the server,
+  with the resolver and variable `proxy_pass` CompeteR-2 uses against 502s after a deploy, plus a
+  certbot certificate and a Cloudflare DNS record.
 - **Deploy:** `docker compose pull ext_panel && docker compose up -d && docker exec nginx_proxy
   nginx -s reload`. Run the nginx reload every time.
 - **Build-time values:** `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN=.competer.xyz` (the same value as in the
   other apps), `NEXT_PUBLIC_SUPABASE_*`.
-- **Runtime secrets:** `SUPABASE_SERVICE_ROLE_KEY`, `ENCRYPTION_SECRET` (CompeteR-2's),
-  `ADMIN_EMAILS`, and in R2 `C4BR_APPROVAL_KEY` (plus its next key).
+- **Runtime secrets:** `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_EMAILS` (8a); `ENCRYPTION_SECRET`
+  (CompeteR-2's) from 8c, for drafting; in R2 `C4BR_APPROVAL_KEY` (plus its next key).
 - **`AUTH_NEXT_ORIGINS` in CompeteR-2** gets `https://ext.competer.xyz`, so sign-in can return
   there.
 
@@ -516,9 +525,10 @@ tag and attaches them to a GitHub release.
 
 ### CI
 
-- **`ci.yml`:** lint, typecheck, `vitest` (policy engine, site policy merge, adapters against
-  fixtures), `wxt build` for both browsers, and the panel build.
-- **`deploy.yml`:** on push to `main`, checks, then build and push the panel image.
+- **`ci.yml`:** three jobs. `extension`: typecheck, `vitest`, both builds, the zips as artifacts.
+  `panel`: lint, typecheck, `vitest`, `next build`, and a Docker image build (not pushed).
+  `migrations`: `scripts/check-migrations.sh` on Postgres 16.
+- **`panel-image.yml`:** on main (panel changes) and `v*` tags, build and push the panel image.
 - **`release.yml`:** on a `v*` tag, `npm run build-for-amo` (unminified Firefox build), zips, AMO
   signing, and a GitHub release.
 
@@ -539,8 +549,12 @@ tag and attaches them to a GitHub release.
 5. **Agent, adapter registry and the R1 adapters,** with `page.read`.
 6. **`page.fill` (G1)** with read-back and character limits.
 7. **Popup:** status, kill switch, activity view, Diagnostics.
-8. **Panel:** outbound channels, outbound actions, live activity, Admin, the public endpoint, the
-   `ext_` migrations, and the deploy.
+8. **Panel**, in three PRs:
+   - **8a:** the module skeleton (shared login, app switch with the puzzle piece), `/extension`,
+     the site policy (public endpoint, admin page, `ext_` migration), the extension's 48-hour
+     fetch, CI and deploy files;
+   - **8b:** outbound channels, curated destinations, propose and approve;
+   - **8c:** outbound actions with drafting, Approve, "Open and prefill", live activity.
 9. **Publication P0 and P1** ([PUBLISHING.md](PUBLISHING.md)): open-source readiness, then an AMO
    unlisted beta, then AMO listed v0.1.
 
