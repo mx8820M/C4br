@@ -32,3 +32,64 @@ jobs:
           if-no-files-found: error
           # WXT writes to .output/, a hidden directory; upload-artifact skips those by default.
           include-hidden-files: true
+
+  panel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            panel/package-lock.json
+            extension/package-lock.json
+      # A panel test parses the served site policy with the extension's own parser.
+      - run: npm ci
+        working-directory: extension
+      - run: npm ci
+        working-directory: panel
+      - run: npm run lint
+        working-directory: panel
+      - run: npm run typecheck
+        working-directory: panel
+      - run: npm test
+        working-directory: panel
+      - run: npm run build
+        working-directory: panel
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_TELEMETRY_DISABLED: 1
+      # The image builds from panel/ alone, as the publish workflow does (no push here).
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: panel
+          push: false
+          build-args: |
+            NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder
+            NEXT_PUBLIC_APP_URL=http://localhost:3000
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  migrations:
+    name: Migrations apply and access holds
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-migrations.sh
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres

@@ -1,0 +1,86 @@
+'use client'
+
+import { Alert, Anchor, Badge, Button, Card, Code, Group, List, Stack, Text } from '@mantine/core'
+import { IconPlugConnected, IconPuzzle, IconRefresh } from '@tabler/icons-react'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { useExtension } from '@/lib/c4br/useExtension'
+
+const REPO = 'https://github.com/mx8820M/C4br'
+const CAP_LABEL: Record<string, string> = {
+  'page.read': 'read pages you send it to',
+  'page.fill': 'fill boxes (you click Post)',
+  'page.navigate': 'open pages on sites you allowed',
+}
+
+/** The extension in this browser: installed? connected? what may it do? Needs no account. */
+export default function ExtensionPage() {
+  const { state, refresh, connect, connecting, message } = useExtension()
+
+  return (
+    <Stack maw={760}>
+      <PageHeader
+        title="Browser extension"
+        description="C4br fills in drafts you approved, only on the sites you allow, and logs everything it does. It is open source."
+        action={<Button variant="default" leftSection={<IconRefresh size={16} />} onClick={() => void refresh()}>Check again</Button>}
+      />
+
+      {state.status === 'checking' && <Text c="dimmed">Looking for the extension…</Text>}
+
+      {state.status === 'missing' && (
+        <Card withBorder>
+          <Stack gap="sm">
+            <Group gap="xs"><IconPuzzle size={18} /><Text fw={600}>No answer from the extension on this page</Text></Group>
+            <Text size="sm">Either it isn&apos;t installed in this browser, or this site isn&apos;t connected yet:</Text>
+            <List size="sm" spacing={4}>
+              <List.Item>Install it: during the test phase, Firefox loads it as a temporary add-on (see the <Anchor href={`${REPO}/blob/main/extension/TESTING.md`} target="_blank">testing guide</Anchor>).</List.Item>
+              <List.Item>Then open the C4br popup (the puzzle piece in the toolbar), find this site under <b>Apps</b> and click <b>Connect</b>. Reload this page.</List.Item>
+            </List>
+          </Stack>
+        </Card>
+      )}
+
+      {state.status === 'off' && (
+        <Alert color="orange" title="C4br is turned off">
+          Its kill switch is on. Turn it back on in the C4br popup; until then it does nothing anywhere.
+        </Alert>
+      )}
+
+      {(state.status === 'ready' || state.status === 'off') && (
+        <Card withBorder>
+          <Stack gap="sm">
+            <Group justify="space-between">
+              <Group gap="xs"><IconPuzzle size={18} /><Text fw={600}>C4br {state.hello.version}</Text></Group>
+              <Badge color={state.status === 'ready' ? 'green' : 'orange'} variant="light">{state.status === 'ready' ? 'on' : 'off'}</Badge>
+            </Group>
+
+            {state.hello.session ? (
+              <>
+                <Text size="sm">Connected until {new Date(state.hello.session.expiresAt).toLocaleString()}. This panel may:</Text>
+                <List size="sm" spacing={2}>
+                  {state.hello.session.capabilities.map((c) => <List.Item key={c}>{CAP_LABEL[c] ?? c}</List.Item>)}
+                </List>
+              </>
+            ) : (
+              <Group justify="space-between" align="center">
+                <Text size="sm">This panel isn&apos;t connected to the extension in this tab yet.</Text>
+                <Button leftSection={<IconPlugConnected size={16} />} loading={connecting} onClick={() => void connect()}>Connect</Button>
+              </Group>
+            )}
+            {message && <Text size="sm" c="dimmed">{message}</Text>}
+
+            <Text size="sm" fw={500} mt="xs">Sites you allowed</Text>
+            {state.hello.allowedHosts.length ? (
+              <Group gap={6}>{state.hello.allowedHosts.map((h) => <Code key={h}>{h}</Code>)}</Group>
+            ) : (
+              <Text size="sm" c="dimmed">None yet. You add sites one at a time, in the extension.</Text>
+            )}
+          </Stack>
+        </Card>
+      )}
+
+      <Text size="xs" c="dimmed">
+        Source code, privacy policy and threat model: <Anchor href={REPO} target="_blank" size="xs">{REPO.replace('https://', '')}</Anchor>
+      </Text>
+    </Stack>
+  )
+}

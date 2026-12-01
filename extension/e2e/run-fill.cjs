@@ -5,7 +5,13 @@ const http = require('http'); const fs = require('fs'); const path = require('pa
 const EXT = process.argv[2];
 const assert = (c, m) => { if (!c) { console.error('FAIL:', m); process.exitCode = 1; } else console.log('ok  ', m); };
 (async () => {
-  const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(fs.readFileSync(path.join(__dirname, 'app.html'))); }).listen(3000);
+  // The fake panel also serves a live site policy: one test forum blocked, and one value that
+  // tries to loosen a bundled limit (the extension must ignore it).
+  const POLICY = { version: 2, issuedAt: new Date().toISOString(), rules: [{ host: 'forum3.c4br-e2e.test', blocked: true, note: 'e2e block' }, { host: 'forum.c4br-e2e.test', dailyCap: 500 }], recommended: [] };
+  const srv = http.createServer((q, r) => {
+    if (q.url === '/api/public/site-policy') { r.setHeader('content-type', 'application/json'); return r.end(JSON.stringify(POLICY)); }
+    r.setHeader('content-type', 'text/html'); r.end(fs.readFileSync(path.join(__dirname, 'app.html')));
+  }).listen(3000);
   const ctx = await chromium.launchPersistentContext('', { headless: true, channel: 'chromium', args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
   await ctx.route(/^https:\/\/[a-z0-9-]+\.c4br-e2e\.test\//, (route) => route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(__dirname, 'target.html')) }));
   const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
@@ -73,6 +79,14 @@ const assert = (c, m) => { if (!c) { console.error('FAIL:', m); process.exitCode
     console.log('     rich editor HTML:', await forum2.evaluate(() => document.querySelector('[contenteditable]').innerHTML));
     assert(await forum2.evaluate(() => window.clicks) === 0, 'Post was never clicked on the second forum');
   }
+  // Live site policy, fetched when the extension was installed.
+  const st = await sw.evaluate(async () => (await chrome.storage.local.get('c4br.state'))['c4br.state']);
+  assert(st.live && st.live.version === 2, `live policy v2 fetched (${st.live && st.live.version})`);
+  assert(st.liveIgnored === 1, `one loosening value ignored (${st.liveIgnored})`);
+  assert((await call('host.request', { host: 'forum3.c4br-e2e.test' })).ok, 'forum3 requested'); await approve();
+  r = await call('page.navigate', { url: 'https://forum3.c4br-e2e.test/t/1' }, S);
+  assert(!r.ok && r.code === 'HOST_BLOCKED' && r.detail === 'live', `live-blocked site refused (${r.code} ${r.detail})`);
+
   const audit = await sw.evaluate(async () => (await chrome.storage.local.get('c4br.state'))['c4br.state'].audit.map((a) => `${a.kind}:${a.outcome}${a.code ? ':' + a.code : ''}`));
   console.log('audit:', audit.join(' | '));
   assert(audit.includes('page.fill:done'), 'fill is in the audit log');

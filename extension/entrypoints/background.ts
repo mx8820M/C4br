@@ -12,6 +12,7 @@ import { CAPABILITIES, type Capability } from '../core/protocol';
 import { matchHost, parseHost, toOriginPattern } from '../core/policy/hostname';
 import { effectiveRule } from '../core/policy/site-policy';
 import { allowHost, removeHost } from '../core/hosts';
+import { LIVE_POLICY_ALARM, LIVE_POLICY_INTERVAL_MS, refreshLivePolicy, type LivePolicyDeps } from '../core/live-policy';
 
 export const GATEWAY_SCRIPT_ID = 'c4br-gateway';
 
@@ -129,9 +130,30 @@ export default defineBackground(() => {
     return res.ok ? { ok: true, host, rule, result: res.result } : { ok: false, detail: res.detail ?? res.code };
   }
 
-  browser.runtime.onInstalled.addListener(() => void syncGateway());
-  browser.runtime.onStartup.addListener(() => void syncGateway());
-  browser.permissions.onAdded.addListener(() => void syncGateway());
+  /** The live site policy, from the panel every 48 hours (core/live-policy.ts). */
+  const POLICY_ORIGIN = import.meta.env.DEV ? 'http://localhost:3000' : 'https://ext.competer.xyz';
+  const liveDeps: LivePolicyDeps = {
+    now: () => Date.now(),
+    store,
+    bundled,
+    origin: POLICY_ORIGIN,
+    hasPermission: (o) => browser.permissions.contains({ origins: [o] }),
+    async fetchJson(url) {
+      const res = await fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (text.length > 1_000_000) throw new Error('policy too large');
+      return JSON.parse(text);
+    },
+  };
+  const refreshLive = (force = false) => refreshLivePolicy(liveDeps, { force }).catch(() => undefined);
+
+  browser.alarms.create(LIVE_POLICY_ALARM, { periodInMinutes: LIVE_POLICY_INTERVAL_MS / 60_000 });
+  browser.alarms.onAlarm.addListener((a) => { if (a.name === LIVE_POLICY_ALARM) void refreshLive(); });
+  browser.runtime.onInstalled.addListener(() => { void syncGateway(); void refreshLive(); });
+  browser.runtime.onStartup.addListener(() => { void syncGateway(); void refreshLive(); });
+  // Connecting the panel grants its origin: fetch the list right away.
+  browser.permissions.onAdded.addListener(() => { void syncGateway(); void refreshLive(true); });
   browser.permissions.onRemoved.addListener(() => void syncGateway());
 
   browser.runtime.onMessage.addListener((msg: unknown, sender) => {
@@ -155,7 +177,10 @@ export default defineBackground(() => {
       return decideConsent(deps, m.consentId, { approve: m.approve === true, capabilities: caps, granted: m.granted === true });
     }
     if (m?.type === 'c4br.state.get') {
-      return store.read().then((s) => ({ settings: s.settings, sessions: s.sessions, audit: s.audit.slice(-50).reverse(), registry }));
+      return store.read().then((s) => ({
+        settings: s.settings, sessions: s.sessions, audit: s.audit.slice(-50).reverse(), registry,
+        policy: { bundledVersion: bundled.version, liveVersion: s.live?.version ?? null, liveFetchedAt: s.liveFetchedAt, liveIgnored: s.liveIgnored },
+      }));
     }
     if (m?.type === 'c4br.settings.enabled') {
       return store.update((s) => ({ state: { ...s, settings: { ...s.settings, enabled: (m as { enabled?: boolean }).enabled === true } }, result: true }));

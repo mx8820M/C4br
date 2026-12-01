@@ -9,7 +9,10 @@ import type { EffectiveRule } from '../../core/policy/site-policy';
 import { originPermission } from '../../core/app/registry';
 import { toOriginPattern } from '../../core/policy/hostname';
 
-interface View { settings: UserSettings; sessions: Session[]; audit: AuditEntry[]; registry: AppEntry[] }
+interface View {
+  settings: UserSettings; sessions: Session[]; audit: AuditEntry[]; registry: AppEntry[];
+  policy: { bundledVersion: number; liveVersion: number | null; liveFetchedAt: number | null; liveIgnored: number };
+}
 interface TabInfo { host: string | null; allowed?: boolean; permitted?: boolean; rule?: EffectiveRule }
 interface DiagField { label: string; kind: string; maxChars: number | null; maxWords: number | null; maxCharsSource: string | null }
 interface Diag {
@@ -143,6 +146,11 @@ async function render() {
     };
     app.append(row(el('span', h, 'origin'), rm));
   }
+
+  const p = v.policy;
+  app.append(el('p', `Site list: built-in v${p.bundledVersion}` + (p.liveVersion !== null
+    ? ` · live v${p.liveVersion}, updated ${new Date(p.liveFetchedAt!).toLocaleDateString()}` + (p.liveIgnored ? ` (${p.liveIgnored} value${p.liveIgnored === 1 ? '' : 's'} ignored: a live list can only tighten)` : '')
+    : ' · no live list yet (it arrives once you connect the CompeteR panel)'), 'muted'));
 
   app.append(el('h2', 'Apps'));
   for (const a of v.registry) {
