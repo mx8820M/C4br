@@ -503,11 +503,12 @@ preselected, and the panel's side menu gets the same app switch as CompeteR-2 an
 
 It follows CompeteR-2's `DEPLOYMENT.md`.
 
-- **Image:** `.github/workflows/panel-image.yml` builds `l1toshareip/c4br-panel` (`:latest` and
-  `:<sha>`) from `panel/` and pushes it to Docker Hub, on main and `v*` tags.
-- **Service:** `deploy/docker-compose.ext.yml` runs `ext_panel` on `shared_competer_network` with
-  `mem_limit: 512m` like `competer_tg_service` and `env_file:` for runtime secrets (or the same
-  service in CompeteR-2's production compose, CompeteR-2 #103).
+- **Image:** `.github/workflows/panel-image.yml` builds the private `l1toshareip/c4br` (`:latest`
+  and `:<sha>`) from `panel/` and pushes it to Docker Hub, on main, `v*` tags or by hand. Its
+  first step names any missing build value.
+- **Service:** `ext_panel` in CompeteR-2's `deploy/docker-compose.production.yml` (CompeteR-2 #103),
+  on `shared_competer_network` with `mem_limit: 512m` like `competer_tg_service` and
+  `env_file: .env.ext` (template: `deploy/.env.ext.example`). Step by step: `deploy/README.md`.
 - **nginx:** `deploy/nginx-ext.competer.xyz.conf` is the server block for `conf.d/` on the server,
   with the resolver and variable `proxy_pass` CompeteR-2 uses against 502s after a deploy, plus a
   certbot certificate and a Cloudflare DNS record.
