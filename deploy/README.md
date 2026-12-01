@@ -42,10 +42,13 @@ get none. The `service_role` key and `.env.ext` never go to GitHub.
    - `conf.d/ext.conf` from `nginx-ext.competer.xyz.conf`.
 5. **Docker Hub login** (the image is private), once, if the server isn't logged in yet:
    `docker login -u l1toshareip` with a **read-only** access token.
-6. **Start it**, after the CompeteR-2 PR with the `ext_panel` block is merged and pulled:
+6. **Start it**, after the CompeteR-2 PR with the `ext_panel` block (mx8820M/CompeteR-2#107) is
+   merged and its compose file is on the server, in `/home/CompeteR-Deployment` as usual:
    ```bash
-   docker compose -f docker-compose.production.yml pull ext_panel && docker compose -f docker-compose.production.yml up -d && docker exec nginx_proxy nginx -s reload
+   docker compose pull ext_panel && docker compose up -d && docker exec nginx_proxy nginx -s reload
    ```
+   **Create `.env.ext` first** (step 4). A missing `env_file` makes `up -d` refuse to start *every*
+   service, not just the panel.
 7. **CompeteR-2:** add `https://ext.competer.xyz` to `AUTH_NEXT_ORIGINS` in `.env.production`
    (then `up -d`, a restart is not enough), so sign-in returns to the panel; set the GitHub
    secret/variable `NEXT_PUBLIC_EXT_URL` in CompeteR-2 and CompeteR-TG for the puzzle icon.
