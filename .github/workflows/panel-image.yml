@@ -1,19 +1,46 @@
 name: Panel image
 
 # Builds the panel's Docker image (ext.competer.xyz) with the NEXT_PUBLIC_* values baked in,
-# and pushes it to Docker Hub, as CompeteR-TG's docker-publish.yml. Runs on pushes to main that
-# touch the panel, and on version tags. PR validation lives in ci.yml.
+# and pushes it to Docker Hub (l1toshareip/c4br, private), as CompeteR-TG's docker-publish.yml.
+# Runs on pushes to main that touch the panel, on version tags, and by hand (Actions → Panel
+# image → Run workflow). PR validation lives in ci.yml. The values it needs: deploy/README.md.
 on:
   push:
     branches: [main]
     paths: ['panel/**', '.github/workflows/panel-image.yml']
     tags: ['v*']
+  workflow_dispatch:
 
 jobs:
   docker:
     name: Build & push to Docker Hub
     runs-on: ubuntu-latest
     steps:
+      # An empty NEXT_PUBLIC_* value still builds an image that only fails in the browser (or,
+      # for Supabase, fails the build with a cryptic error). Name what is missing instead.
+      - name: Check the build values are set
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_AUTH_COOKIE_DOMAIN: ${{ vars.NEXT_PUBLIC_AUTH_COOKIE_DOMAIN }}
+          NEXT_PUBLIC_COMPETER_URL: ${{ vars.NEXT_PUBLIC_COMPETER_URL }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          missing=()
+          for s in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_PUBLIC_APP_URL DOCKERHUB_USERNAME DOCKERHUB_TOKEN; do
+            [ -n "${!s}" ] || missing+=("secret $s")
+          done
+          for v in NEXT_PUBLIC_AUTH_COOKIE_DOMAIN NEXT_PUBLIC_COMPETER_URL; do
+            [ -n "${!v}" ] || missing+=("variable $v")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            list=$(IFS=,; echo "${missing[*]}")
+            echo "::error::Missing in Settings → Secrets and variables → Actions: ${list//,/, }"
+            exit 1
+          fi
+          echo "All build values are set (NEXT_PUBLIC_COMPETER_TG_URL is optional: ${{ vars.NEXT_PUBLIC_COMPETER_TG_URL != '' && 'set' || 'not set' }})."
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -23,7 +50,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: l1toshareip/c4br-panel
+          images: l1toshareip/c4br
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=tag

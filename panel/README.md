@@ -29,15 +29,6 @@ npm test && npm run typecheck && npm run lint && npm run build
 
 ## Deploy
 
-1. **Database:** apply `../supabase/migrations/001_ext_site_policy.sql` in CompeteR-2's Supabase SQL
-   editor (by hand, like every CompeteR migration).
-2. **GitHub (this repo):** secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `NEXT_PUBLIC_SUPABASE_URL`,
-   `NEXT_PUBLIC_SUPABASE_ANON_KEY` (CompeteR-2's project), `NEXT_PUBLIC_APP_URL`
-   (`https://ext.competer.xyz`); variables `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` (`.competer.xyz`),
-   `NEXT_PUBLIC_COMPETER_URL` (`https://app.competer.xyz`), `NEXT_PUBLIC_COMPETER_TG_URL`
-   (`https://tg.competer.xyz`). A push to main then publishes `l1toshareip/c4br-panel`.
-3. **Server:** `../deploy/docker-compose.ext.yml` with `.env.ext` (`SUPABASE_SERVICE_ROLE_KEY`,
-   `ADMIN_EMAILS`), the nginx block `../deploy/nginx-ext.competer.xyz.conf`, a certbot certificate,
-   and a DNS record. Then `docker compose … up -d` and `docker exec nginx_proxy nginx -s reload`.
-4. **CompeteR-2:** add `https://ext.competer.xyz` to `AUTH_NEXT_ORIGINS`, so sign-in returns here;
-   set `NEXT_PUBLIC_EXT_URL` in CompeteR-2 and CompeteR-TG for the puzzle-piece icon.
+See [../deploy/README.md](../deploy/README.md): the values to collect, the order, and the
+`ext_panel` service in CompeteR-2's production compose. The image is `l1toshareip/c4br`
+(private), published by `.github/workflows/panel-image.yml`.
