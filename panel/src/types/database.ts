@@ -33,6 +33,31 @@ export type PolicyHistory = {
   changed_at: string
 }
 
+/** CompeteR-2's channel_settings (shared project, RLS own rows). The panel edits x/reddit/bluesky only. */
+export type ChannelSettings = {
+  id: string
+  user_id: string
+  channel: 'x' | 'linkedin' | 'reddit' | 'bluesky'
+  tone: string | null
+  personality: string | null
+  posting_style: string | null
+  extra_notes: string | null
+  language: string | null
+  max_word_count: number | null
+  custom_system_prompt: string | null
+  emoji_enabled: boolean | null
+  emoji_max: number | null
+  emoji_palette: string[] | null
+  created_at: string
+  updated_at: string
+}
+
+/** CompeteR-2's priorities, read only (RLS own rows): the columns "Promote this post" needs. */
+export type Priority = { id: string; user_id: string; type: string; draft: string | null; done_at: string | null; executed_at: string | null }
+
+/** CompeteR-2's post_seeds (saved post drafts), read only (RLS own rows). */
+export type PostSeed = { id: string; user_id: string; text: string; created_at: string }
+
 /** Insert: columns with a database default become optional. (Type aliases, not interfaces: supabase-js needs them.) */
 type Table<Row, Required extends keyof Row> = {
   Row: Row
@@ -45,6 +70,9 @@ export type Database = {
   public: {
     Tables: {
       profiles: Table<Profile, 'id'>
+      channel_settings: Table<ChannelSettings, 'user_id' | 'channel'>
+      priorities: Table<Priority, 'user_id' | 'type'>
+      post_seeds: Table<PostSeed, 'user_id' | 'text'>
       ext_policy_entries: Table<PolicyEntry, 'host'>
       ext_policy_history: Table<PolicyHistory, 'host' | 'action' | 'reason' | 'changed_by'>
     }

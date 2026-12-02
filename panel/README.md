@@ -16,9 +16,13 @@ npm test && npm run typecheck && npm run lint && npm run build
 |---|---|---|
 | `/extension` | Finds the extension in this browser, connects (its consent window), shows the session and allowed sites | anyone |
 | `/dashboard` | Overview | signed in |
+| `/channels` | X, Reddit and Bluesky settings: CompeteR-2's `channel_settings` rows, edited with the user's own session (CompeteR-2 #100) | signed in |
+| `/actions/new?kind=priority\|seed&id=…` | "Promote this post" from CompeteR-2: the post, and per channel a copy button and the site's compose page (CompeteR-2 #101). Drafting per channel comes with #6 | signed in |
 | `/admin/site-policy` | The live site policy: entries and their change history | `ADMIN_EMAILS` |
 | `/api/public/site-policy` | What the extension fetches every 48 hours: tighten-only, no user data | public |
 | `/api/admin/site-policy[/id]` | Create, update, delete entries; every change records who, when and why | `ADMIN_EMAILS` |
+| `/api/channels` | GET/PUT the user's X, Reddit and Bluesky rows; LinkedIn is refused | signed in |
+| `/api/posts/[kind]/[id]` | The text of the user's own post priority or saved draft (RLS) | signed in |
 | `/api/health` | Which runtime settings are present (never their values) | public |
 
 | File | What |

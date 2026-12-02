@@ -2,7 +2,7 @@
 
 import { NavLink, Stack, Text } from '@mantine/core'
 import useSWR from 'swr'
-import { IconLayoutDashboard, IconPuzzle, IconShieldLock, type Icon } from '@tabler/icons-react'
+import { IconAdjustments, IconLayoutDashboard, IconPuzzle, IconShieldLock, type Icon } from '@tabler/icons-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AppSwitch } from './AppSwitch'
@@ -13,12 +13,13 @@ interface NavItem {
   icon: Icon
 }
 
-/** CompeteR-TG's side menu, with this panel's pages. Outbound channels and actions arrive in 8b and 8c. */
+/** CompeteR-TG's side menu, with this panel's pages. "Promote this post" (/actions/new) is opened from CompeteR-2. */
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Workspace',
     items: [
       { href: '/dashboard', label: 'Dashboard', icon: IconLayoutDashboard },
+      { href: '/channels', label: 'Channels', icon: IconAdjustments },
       { href: '/extension', label: 'Extension', icon: IconPuzzle },
     ],
   },
