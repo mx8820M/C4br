@@ -23,10 +23,13 @@ export default function DashboardPage() {
           <Anchor component={Link} href="/extension" size="sm">Open the extension page</Anchor>
         </Card>
         <Card withBorder>
-          <Text fw={600} mb={4}>Coming next</Text>
+          <Text fw={600} mb={4}>Channels</Text>
+          <Text size="sm" mb="xs">Language, length and tone for X, Reddit and Bluesky. Promote a post from CompeteR with its <b>Promote</b> button.</Text>
+          <Anchor component={Link} href="/channels" size="sm">Open the channel settings</Anchor>
+          <Text fw={600} mt="md" mb={4}>Coming next</Text>
           <List size="sm" spacing={2}>
-            <List.Item>Outbound channels: subreddits, forums and directories, each with its own tone and rules</List.Item>
-            <List.Item>Outbound actions: drafts per destination, approve, then open and prefill</List.Item>
+            <List.Item>Your own subreddits, forums and directories, each with its rules</List.Item>
+            <List.Item>A version per destination, approve, then open and prefill</List.Item>
           </List>
         </Card>
       </SimpleGrid>
