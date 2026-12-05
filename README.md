@@ -7,7 +7,9 @@ in CompeteR, **only on the hostnames you allowed**, and shows you everything it 
 limits and an audit trail are enforced in one auditable place, and the code is public, so the claims
 can be checked rather than believed.
 
-> **Status:** planning. No extension code yet. Start with [docs/PLAN.md](docs/PLAN.md).
+> **Status:** release 1 in progress. The extension works in Chrome and Firefox (loaded by hand for
+> testing) and the panel runs at `ext.competer.xyz`; not on the browser stores yet. The plan:
+> [docs/PLAN.md](docs/PLAN.md).
 
 This repository holds two parts:
 
@@ -41,6 +43,33 @@ adds checks.
    Each is explained in [docs/USE-CASES.md](docs/USE-CASES.md#never).
 6. **It never posts on LinkedIn, Telegram, Instagram, WhatsApp, X or Facebook.** CompeteR
    integrates those natively.
+
+---
+
+## Install for testing
+
+The extension isn't on the stores yet, so testers load it by hand. **Don't use GitHub's "Download
+ZIP" of this repository**: that is the source code, and the browser answers "Manifest file is
+missing or unreadable". Use a **build** instead:
+
+1. **Get a build.** In this repository: **Actions → CI** → the latest green run on `main` →
+   **Artifacts** → `c4br-extension-<sha>`. The download contains two zips:
+   `c4br-extension-<version>-chrome.zip` and `…-firefox.zip`.
+2. **Chrome** (and Edge, Brave):
+   1. Unzip the Chrome zip into a new folder. Chrome can't load the zip itself.
+   2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked**,
+      and pick the folder that has `manifest.json` directly inside it.
+   3. Pin it: the puzzle-piece icon in the toolbar → the pin next to C4br.
+   4. **A newer build:** unzip it over the same folder, then click the reload arrow on the C4br
+      card in `chrome://extensions`.
+3. **Firefox** (140 or newer): open `about:debugging#/runtime/this-firefox` → **Load Temporary
+   Add-on…** → pick the Firefox zip as it is. A temporary add-on is removed when Firefox closes.
+4. **Connect it to CompeteR:** in the C4br popup, under **Apps**, click **Connect** next to
+   `https://ext.competer.xyz`; then open `https://ext.competer.xyz/extension` and click **Connect**
+   there. The extension opens its own window to confirm.
+
+Nothing is asked at install: C4br starts with access to no site at all. What to try next, and what
+to send back: [extension/TESTING.md](extension/TESTING.md).
 
 ---
 
@@ -143,6 +172,8 @@ The full reasoning, with concrete attack scenarios, is in
 | [docs/PLAN.md](docs/PLAN.md) | Decisions, architecture, permission engine, site policy, grades, adapters, panel, deployment, build order, risks |
 | [docs/USE-CASES.md](docs/USE-CASES.md) | What the releases do, and the "never" list explained |
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | What changes in CompeteR-2, CompeteR-TG and Competer-TG-bot, by release |
+| [docs/release_test.md](docs/release_test.md) | The gate around every deploy of the panel or a new extension build |
+| [docs/full_test.md](docs/full_test.md) | The per-surface test matrix, with what is automated and how to run it |
 | [docs/PUBLISHING.md](docs/PUBLISHING.md) | Open source, then Firefox (AMO), then the Chrome Web Store |
 | [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) | Nine concrete attack scenarios and the defences |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | A plain-language reference for the core concepts |

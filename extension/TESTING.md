@@ -1,10 +1,27 @@
-# Testing C4br in Firefox by hand
+# Testing C4br by hand (Chrome and Firefox)
 
 What you can test today: loading the extension, allowing a site, and **Diagnostics** (what
-C4br finds on a page: the boxes, their character limits and the community rules). Prefill
-needs the panel at `ext.competer.xyz`, which comes next.
+C4br finds on a page: the boxes, their character limits and the community rules), and
+connecting to the panel at `ext.competer.xyz`. Prefill is started from the panel's outbound
+actions, which come next.
 
 ## 1. Load it
+
+Use a **build**, never GitHub's "Download ZIP" of the repository (that's the source code; the
+browser answers "Manifest file is missing or unreadable"). Get one from **Actions → CI** → the
+latest green run on `main` → **Artifacts**; it holds a Chrome zip and a Firefox zip.
+
+### Chrome (and Edge, Brave)
+
+1. Unzip `c4br-extension-<version>-chrome.zip` into a new folder.
+2. `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → the folder with
+   `manifest.json` directly inside.
+3. Pin it: puzzle-piece icon → the pin next to C4br.
+
+In the steps below, Chrome asks whether C4br may read and change your data on that one site
+(e.g. `www.reddit.com`); click **Allow**. Everything else works as described for Firefox.
+
+### Firefox
 
 1. You need Firefox 140 or newer.
 2. Open `about:debugging#/runtime/this-firefox`.
