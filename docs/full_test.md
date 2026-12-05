@@ -1,0 +1,153 @@
+# Full test: the per-surface matrix
+
+The exhaustive register. [release_test.md](release_test.md) is the short gate around a deploy;
+this is what you work through when you want to know the whole of C4br is sound, or before you
+touch one area and want to know what "still working" means for it.
+
+**Priority:** P0 blocks a release · P1 blocks the feature · P2 cosmetic.
+**Automated:** a test file means CI proves it on every push. *Manual* says why it can't be.
+
+---
+
+## How to run the automated half
+
+```bash
+cd extension && npm test            # policy engine, site policy, limits, router, agent, adapters (happy-dom)
+cd panel && npm test                # site policy document, gateway client, channels
+scripts/check-migrations.sh         # needs a Postgres: PGHOST=… PGUSER=… (CI runs it on Postgres 16)
+```
+
+The browser checks drive a real Chromium with the **development** build (it grants
+`http://localhost` and the test hosts `*.c4br-e2e.test` at install; store builds never do):
+
+```bash
+cd extension && npx wxt build -b chrome --mode development
+node e2e/run.cjs "$PWD/.output/chrome-mv3-dev"         # handshake against a fake panel
+node e2e/run-fill.cjs "$PWD/.output/chrome-mv3-dev"    # prefill flow + live policy (fake panel and forums)
+node e2e/run-panel.cjs "$PWD/.output/chrome-mv3-dev"   # the real panel's /extension page (start it first)
+```
+
+They need Playwright with Chromium and aren't in CI yet. `run-fill.cjs` and `run-panel.cjs` assert (`ok` / `FAIL:` lines, exit code 1 on a failure); `run.cjs` only prints what happened. `extension/e2e/README.md` has the details.
+
+---
+
+## A — Install and popup
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| A-1 | Loads in Chrome | P0 | `chrome://extensions` → Developer mode → Load unpacked → the unzipped Chrome build | no errors; C4br card shown | *Manual* (the e2e scripts load the dev build headless) |
+| A-2 | Loads in Firefox | P0 | `about:debugging` → Load Temporary Add-on → the Firefox zip | no errors | *Manual* |
+| A-3 | Nothing asked at install | P0 | Install | no permission prompt; manifest has no `host_permissions` | `web-ext lint` + manifest review |
+| A-4 | Kill switch | P0 | Popup → Turn off; any action | every action denied `KILL_SWITCH`; page shows "turned off" | `tests/evaluate.test.ts`, `tests/router.test.ts` (UI *Manual*) |
+| A-5 | Activity view | P1 | Do anything, open popup | the last entries with time, kind, host, outcome | *Manual* (`e2e/run.cjs` prints it) |
+| A-6 | Site-list line | P2 | Popup | "built-in v1", then "live vN" once connected | *Manual* |
+
+## B — Sites: allowlist, blocklist, site policy
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| B-1 | Allow this site | P0 | A page → Allow this site → browser prompt → Allow | listed; audit `host.allow` | `tests/hosts.test.ts` (prompt itself *Manual*: can't be clicked headless) |
+| B-2 | Deny the browser prompt | P0 | Allow this site → Deny | not listed; nothing changes | `tests/hosts.test.ts` |
+| B-3 | Remove a site | P1 | Remove | gone from the list and from the browser's permissions | `tests/hosts.test.ts` |
+| B-4 | Exact hostnames only | P0 | Allow `www.reddit.com`; act on `old.reddit.com`, `evil.com/?q=www.reddit.com`, `www.reddit.com.evil.com` | all denied `HOST_DENIED` | `tests/hostname.test.ts`, `tests/evaluate.test.ts` |
+| B-5 | Hard blocklist | P0 | `accounts.google.com`, `paypal.com`, `addons.mozilla.org`, any `*.gov` | "blocked (hard)", no Allow button, every action denied | `tests/site-policy.test.ts`, `tests/router.test.ts` |
+| B-6 | Native providers read-only | P0 | LinkedIn, X, Telegram Web, Instagram, WhatsApp, Facebook, Discord | grade G0: fill denied `GRADE_TOO_HIGH` | `tests/site-policy.test.ts`, `tests/evaluate.test.ts` |
+| B-7 | Revoked in the browser | P0 | Remove the permission in the browser's own settings; act | `BROWSER_PERMISSION_MISSING`, though still listed | `tests/router.test.ts` |
+| B-8 | Live list tightens | P0 | Admin blocks a host the user allowed | denied `HOST_BLOCKED` (`live`) after the next fetch | `tests/live-policy.test.ts`, `e2e/run-fill.cjs` |
+| B-9 | Live list can't loosen | P0 | Admin entry with a cap above the bundled one | ignored and counted in the popup | `tests/site-policy.test.ts` (property), `e2e/run-fill.cjs` |
+| B-10 | Older list refused | P1 | Serve a lower version | last good copy kept | `tests/live-policy.test.ts` |
+| B-11 | Fetch only when connected | P1 | No panel permission | nothing fetched; bundled list applies | `tests/live-policy.test.ts` |
+| B-12 | Every 48 hours | P2 | — | not fetched again within 48 h unless forced | `tests/live-policy.test.ts` |
+
+## C — Connecting an app (gateway, consent window)
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| C-1 | Gateway only on connected origins | P0 | Popup → Connect `ext.competer.xyz` | gateway registered on that origin only | *Manual* (`e2e/run.cjs` prints the registration) |
+| C-2 | Session through the consent window | P0 | `/extension` → Connect → consent window → Connect | window shows the **origin**; page shows the session | `tests/router.test.ts`, `e2e/run-panel.cjs` |
+| C-3 | Untick a capability | P1 | Untick "fill" in the consent window | session without `page.fill`; fills denied | `tests/router.test.ts` |
+| C-4 | Spoofed app id | P0 | Page posts another `appId` | `APP_UNKNOWN` | `tests/evaluate.test.ts` (`e2e/run.cjs` prints the reply) |
+| C-5 | Wrong origin | P0 | Same message from another site | `APP_ORIGIN_MISMATCH` | `tests/router.test.ts`, `tests/evaluate.test.ts` |
+| C-6 | Session bound to its tab | P0 | Use a session id from another tab | `SESSION_WRONG_TAB` | `tests/router.test.ts` |
+| C-7 | Prompt flooding | P1 | 4 `session.open` without answering | the 4th `LIMIT_EXCEEDED` | `tests/router.test.ts` |
+| C-8 | Expired or decided consent | P1 | Answer after 10 min, or twice | no session created | `tests/router.test.ts` |
+
+## D — Agent: read, limits, fill
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| D-1 | Boxes found, labelled | P0 | Diagnose a page with text boxes | each box with its accessible name; hidden, disabled, password skipped | `tests/dom.test.ts` |
+| D-2 | Shadow DOM | P1 | Page with an open shadow root | the box inside is found | `tests/dom.test.ts` |
+| D-3 | Limits and their source | P0 | `maxlength`, `0/300` counter, "Maximum 160 characters", "Up to 50 words" | 500 attr · 300 counter · 160 describedby · 50 words label | `tests/dom.test.ts` |
+| D-4 | A neighbour's counter isn't used | P1 | Two boxes in one form, one counter | only its own box gets the limit | `tests/dom.test.ts` |
+| D-5 | No selector leaves the page | P0 | Read | opaque `fk_…` keys only | `tests/dom.test.ts`, `e2e/run-fill.cjs` |
+| D-6 | Fill a textarea | P0 | Fill | exact text, `input`/`change` fired, read-back `exact` | `tests/dom.test.ts`, `e2e/run-fill.cjs` |
+| D-7 | Fill a rich-text editor | P0 | Fill multi-line text | read back exactly (real Chromium `insertText`) | `tests/dom.test.ts`, `e2e/run-fill.cjs` |
+| D-8 | Never clicks | P0 | Fill with a click counter on Post | 0 clicks, no submit | `tests/dom.test.ts`, `e2e/run-fill.cjs` |
+| D-9 | Over the limit | P0 | Text longer than the limit | refused `too_long` | `tests/dom.test.ts` |
+| D-10 | Page rewrites the text | P1 | Site changes the value on input | `readback_mismatch`, not counted | `tests/dom.test.ts` |
+| D-11 | Spacing and daily cap | P0 | Two fills in a row; then the cap | `COOLDOWN`; then `LIMIT_EXCEEDED` | `tests/limits.test.ts`, `tests/router.test.ts`, `e2e/run-fill.cjs` |
+| D-12 | Reads per hour | P2 | 121 reads in an hour | the 121st denied | `tests/limits.test.ts` |
+| D-13 | Firefox data consent | P0 | First read in Firefox | `CONSENT_DENIED` until the user allows `websiteContent` in Firefox's dialog | `tests/router.test.ts` (dialog *Manual*: Firefox only) |
+
+## E — Site adapters (on the real sites)
+
+Real sites change; these are *Manual* by nature. Use **Diagnose this tab → Copy report**, and save
+real pages with **Copy page as test fixture** to turn them into tests.
+
+| ID | Site | Pri | Page | Expected | Automated |
+|---|---|---|---|---|---|
+| E-1 | Reddit | P0 | `/r/<sub>/submit` | adapter `reddit`, community `r/<sub>`, title box (300), body box, rules from `rules.json` | synthetic in `tests/dom.test.ts` |
+| E-2 | Reddit | P1 | a thread, reply box open | the comment box (10,000) | *Manual* |
+| E-3 | Discourse | P1 | a topic, reply open (e.g. `meta.discourse.org`) | adapter `discourse`, the composer, rules link `/guidelines`, thread context | synthetic in `tests/dom.test.ts` |
+| E-4 | Product Hunt | P2 | a product's comments | adapter `producthunt`, the comment box, the no-votes note | *Manual* |
+| E-5 | Indie Hackers | P2 | a post's comments; new post | adapter `indiehackers`, the boxes | *Manual* |
+| E-6 | Anything else | P2 | any allowed page with a form | adapter `generic`, the boxes with limits | `tests/dom.test.ts` |
+
+## F — Panel (`ext.competer.xyz`)
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| F-1 | Shared login | P0 | Open `/dashboard` signed out | CompeteR's login, then back here signed in | *Manual* (needs the real Supabase) |
+| F-2 | Signing out | P1 | User menu → Sign out | signed out of all three apps | *Manual* |
+| F-3 | `/extension` without an account | P1 | Signed out | loads; finds the extension or explains how to connect | `e2e/run-panel.cjs` |
+| F-4 | Health | P0 | `/api/health` | which settings are present, never their values | *Manual* |
+| F-5 | App switch | P2 | Side menu | LinkedIn, Telegram, puzzle piece (here, highlighted) | *Manual* |
+| F-6 | Channels: load and save | P0 | `/channels` → change X's tone → Save | saved; CompeteR-2 drafts for X with it | `src/lib/channels/index.test.ts` (UI *Manual*) |
+| F-7 | Channels: LinkedIn refused | P0 | PUT `{ linkedin: … }` to `/api/channels` | 400 | `src/lib/channels/index.test.ts` |
+| F-8 | Channels: only sent fields written | P1 | Save one field | the others keep their values | `src/lib/channels/index.test.ts` |
+| F-9 | Promote page | P0 | CompeteR-2 → Promote on a post | the post; per channel Copy, Open (compose link), the limit | *Manual* |
+| F-10 | Promote: someone else's post | P0 | `/actions/new?kind=priority&id=<another user's id>` | "Post not found" (RLS) | *Manual* |
+| F-11 | Promote: over the limit | P2 | A post over 280 chars | X card red, Open disabled | *Manual* |
+
+## G — Site policy admin and the public list
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| G-1 | Admin only | P0 | Non-admin opens `/admin/site-policy`, calls `/api/admin/site-policy` | redirect; 403 | *Manual* (`requireAdmin` copied from CompeteR-TG) |
+| G-2 | Add, edit, remove with a reason | P0 | Add `*.example.org` blocked, edit, remove | each change in the history with who and why; version grows | *Manual* |
+| G-3 | Input bounded | P0 | Grade 2, cap −1, empty reason, `https://x.com` as host | refused | `src/lib/site-policy/index.test.ts` |
+| G-4 | Public document | P0 | `/api/public/site-policy` | the extension's own parser accepts it | `src/lib/site-policy/index.test.ts` |
+| G-5 | Tables closed to users | P0 | As `authenticated`/`anon`: read, write | `insufficient_privilege` | `scripts/check-migrations.sh` (`supabase/tests/rls_check.sql`) |
+| G-6 | CompeteR-2 untouched | P0 | Apply in a CompeteR-2-like database | its profiles, policies, sign-up function unchanged; only `ext_` tables added | `scripts/check-migrations.sh` (`shared_check.sql`) |
+| G-7 | Idempotent | P0 | Apply every migration twice | no error | `scripts/check-migrations.sh` |
+
+## H — CompeteR-2 integration
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| H-1 | Promote button | P1 | Queue → a post; Social Posts → saved drafts | **Promote** opens the panel; hidden without `NEXT_PUBLIC_EXT_URL` | CompeteR-2 `PromoteLink.test.ts` |
+| H-2 | Channel settings tab | P1 | Social Posts → Channel settings | links to My Voice and the panel; without the panel, the Reddit/X/Bluesky form | *Manual* |
+| H-3 | LinkedIn settings | P0 | My Voice → LinkedIn settings → Save | saved; Reddit/X/Bluesky values unchanged | *Manual* |
+| H-4 | Sign-in returns to the panel | P0 | Sign in from the panel | back on `ext.competer.xyz` (needs `AUTH_NEXT_ORIGINS`) | *Manual* |
+
+## I — Build and publication
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| I-1 | Store builds clean | P0 | Search the Chrome and Firefox builds | no `localhost`, no `c4br-e2e` | *Manual* grep (see `extension/e2e/README.md`) |
+| I-2 | Mozilla's linter | P0 | `npx web-ext lint --source-dir .output/firefox-mv3` | 0 errors, 0 warnings | *Manual* |
+| I-3 | Readable code | P1 | Open the Firefox build's JS | not minified | `wxt.config.ts` (`minify: false`) |
+| I-4 | Data declaration | P0 | Firefox manifest | `data_collection_permissions`: required `none`, optional `websiteContent`; `strict_min_version` 140 | manifest review |
+| I-5 | Artifacts | P2 | CI run on main | `c4br-extension-<sha>` artifact with both zips | CI |
+| I-6 | Panel image | P0 | Panel image run | missing values named in its first step; otherwise `l1toshareip/c4br` pushed | CI |
