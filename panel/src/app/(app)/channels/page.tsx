@@ -9,6 +9,9 @@ import { notifications } from '@mantine/notifications'
 import { IconBrandBluesky, IconBrandReddit, IconBrandX, IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { competerUrl } from '@/lib/competer'
+import { useExtension } from '@/lib/c4br/useExtension'
+import { OwnChannels } from '@/components/channels/OwnChannels'
+import { MyProposals } from '@/components/channels/MyProposals'
 import { DEFAULT_EMOJI_MAX, DEFAULT_EMOJI_PALETTE, EXT_CHANNELS, LABEL, LANGUAGES, MAX_EMOJI_MAX, type ExtChannel } from '@/lib/channels'
 
 interface Values {
@@ -35,6 +38,8 @@ export default function ChannelsPage() {
   const [saving, setSaving] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const competer = competerUrl()
+  const ext = useExtension()
+  const sessionLive = ext.state.status === 'ready' && !!ext.state.hello.session
 
   useEffect(() => {
     if (!data) return
@@ -63,11 +68,16 @@ export default function ChannelsPage() {
 
   return (
     <Stack maw={760}>
-      <PageHeader title="Channels" description="How drafts are written for X, Reddit and Bluesky: language, length, tone and emoji. CompeteR uses the same settings when you draft for these channels there." />
+      <PageHeader title="Channels" description="Where you post, and how drafts are written for each place." />
+
+      <OwnChannels client={ext.client.current} sessionLive={sessionLive} />
+      <MyProposals />
+
+      <Text fw={600} mt="md">Writing style for X, Reddit and Bluesky</Text>
       <Alert variant="light" color="gray">
+        Language, length, tone and emoji. CompeteR uses the same settings when you draft for these channels there.
         LinkedIn&apos;s settings are in CompeteR under{' '}
         {competer ? <Anchor href={`${competer}/voice`} size="sm">My Voice → LinkedIn settings</Anchor> : <b>My Voice → LinkedIn settings</b>}.
-        Your own subreddits, forums and directories come next.
       </Alert>
 
       {isLoading ? <Skeleton height={300} /> : (

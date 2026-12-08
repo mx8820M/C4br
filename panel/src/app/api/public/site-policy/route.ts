@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseAdmin, missingServiceRoleConfig } from '@/lib/supabase/admin'
 import { buildLivePolicy } from '@/lib/site-policy'
-import { currentVersion, listEntries } from '@/lib/server/site-policy'
+import { currentVersion, listDestinations, listEntries } from '@/lib/server/site-policy'
+import { toRecommended } from '@/lib/outbound'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,8 +16,8 @@ export async function GET() {
   if (missingServiceRoleConfig().length > 0) return NextResponse.json({ error: 'Not configured' }, { status: 503 })
   try {
     const admin = getSupabaseAdmin()
-    const [entries, version] = await Promise.all([listEntries(admin), currentVersion(admin)])
-    return NextResponse.json(buildLivePolicy(entries, version, new Date()), {
+    const [entries, version, destinations] = await Promise.all([listEntries(admin), currentVersion(admin), listDestinations(admin, true)])
+    return NextResponse.json(buildLivePolicy(entries, version, new Date(), toRecommended(destinations)), {
       headers: { 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' },
     })
   } catch {

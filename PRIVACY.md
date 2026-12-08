@@ -17,6 +17,7 @@ CompeteR, only on the hostnames you allowed in your browser, and keeps a log of 
 |---|---|---|---|
 | **Your settings, allowed hostnames, limits and audit log** | always | **stays in your browser** (`browser.storage`) | to enforce your rules and show you what happened |
 | **Page content of a page you chose**: the text of a thread, a community's rules, the fields and character limits of a form | only when you start an action such as "Open and prefill" on an allowed hostname | to your signed-in CompeteR account at `ext.competer.xyz`, in the tab where you started it | to draft text that fits that place, and to fill it in |
+| **The hostnames you allowed**, only if you click **Save my sites** on `ext.competer.xyz/extension` | when you click it | your CompeteR account | so you can allow them again after a reinstall or in another browser; **Forget** deletes them |
 | **The text it filled in, and the result** | on each action | your CompeteR account (outbound actions, activity) | so you can see and review what was placed where |
 
 The extension **never**:

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Database, PolicyEntry } from '@/types/database'
+import type { Database, Destination, PolicyEntry } from '@/types/database'
 
 type Admin = SupabaseClient<Database>
 
@@ -27,3 +27,37 @@ export async function recordHistory(
 }
 
 export const ENTRY_COLUMNS = COLUMNS
+
+export const DESTINATION_COLUMNS = 'id, name, kind, host, url, notes, rules_summary, tested_by, tested_at, active, created_at, updated_at'
+
+/** Curated destinations; `activeOnly` for the public list. */
+export async function listDestinations(admin: Admin, activeOnly = false): Promise<Destination[]> {
+  let q = admin.from('ext_destinations').select(DESTINATION_COLUMNS).order('host').order('name')
+  if (activeOnly) q = q.eq('active', true)
+  const { data, error } = await q
+  if (error) throw new Error(error.message)
+  return (data ?? []) as Destination[]
+}
+
+/**
+ * A change to the recommended destinations is a change to the live list, so it is recorded in
+ * the same append-only history: that bumps the list's version, and the extension picks it up.
+ */
+export async function recordDestinationChange(
+  admin: Admin,
+  action: 'create' | 'update' | 'delete',
+  before: Destination | null,
+  after: Destination | null,
+  changedBy: string,
+) {
+  const d = (after ?? before)!
+  const verb = action === 'create' ? 'added' : action === 'delete' ? 'removed' : 'changed'
+  await recordHistory(admin, {
+    host: d.host,
+    action,
+    before: before as unknown as Partial<PolicyEntry> | null,
+    after: after as unknown as Partial<PolicyEntry> | null,
+    reason: `Recommended destination ${verb}: ${d.name}`.slice(0, 500),
+    changed_by: changedBy,
+  })
+}

@@ -29,6 +29,7 @@ running one twice is harmless.
 | Migration | Contains | ☐ |
 |---|---|---|
 | `001_ext_site_policy.sql` | `ext_policy_entries`, append-only `ext_policy_history` (its newest id is the list's version). Service role only: RLS with no policies, privileges revoked from `anon`/`authenticated` | ☐ |
+| `002_ext_channels.sql` | `ext_destinations` (users read active ones), `ext_channels` and `ext_user_sites` (own rows), `ext_proposals` (users file pending ones, admins decide). **Run before the deploy** that adds Channels → Your channels | ☐ |
 
 A new migration in a release is listed here, with "run before / after the deploy".
 
@@ -69,6 +70,9 @@ The nginx reload every time (CompeteR-2 `DEPLOYMENT.md` §5, "no 502 after a dep
 | 7 | `/channels` | X, Reddit and Bluesky tabs load the saved values; **Save** shows "Channel settings saved." | ☐ |
 | 8 | CompeteR-2 → a post in the queue → **Promote** | opens `/actions/new` with the post and Copy / Open buttons per channel | ☐ |
 | 9 | The app switch in all three apps | the puzzle piece links to the panel, highlighted here | ☐ |
+| 10 | `/channels` → **Add a channel** → Save, then Edit and Remove it | listed, then gone (a 500 here means migration 002 is missing) | ☐ |
+| 11 | `/admin/destinations` and `/admin/proposals` as an admin | both load; an active destination shows in `/api/public/site-policy` → `recommended` | ☐ |
+| 12 | `/extension` → **Save my sites** | the saved list appears under "Saved to your account" | ☐ |
 
 ### 3.2 The extension (when a new build ships)
 

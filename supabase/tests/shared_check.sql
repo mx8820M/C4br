@@ -12,5 +12,7 @@ BEGIN
   IF n <> 5 THEN RAISE EXCEPTION 'FAIL: columns of CompeteR-2''s profiles changed (% now)', n; END IF;
   SELECT count(*) INTO n FROM pg_tables WHERE schemaname = 'public' AND tablename NOT LIKE 'ext\_%' AND tablename <> 'profiles';
   IF n <> 0 THEN RAISE EXCEPTION 'FAIL: C4br created a table without the ext_ prefix'; END IF;
-  RAISE NOTICE 'OK: CompeteR-2''s profiles, policies and sign-up function untouched; only ext_ tables added';
+  SELECT count(*) INTO n FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname NOT LIKE 'ext\_%' AND proname <> 'handle_new_user';
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL: C4br created a function without the ext_ prefix'; END IF;
+  RAISE NOTICE 'OK: CompeteR-2''s profiles, policies and sign-up function untouched; only ext_ tables and functions added';
 END $$;

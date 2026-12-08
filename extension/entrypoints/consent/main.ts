@@ -83,15 +83,23 @@ async function render() {
     row.append(deny, allow);
     app.append(row);
   } else {
-    app.append(el('p', 'to let C4br work on this site:'), el('h2', c.host ?? '', 'origin'));
-    app.append(el('p', 'Your browser will ask you to confirm. You can revoke it at any time in the browser’s extension settings.', 'muted'));
+    const hosts = c.hosts ?? (c.host ? [c.host] : []);
+    if (hosts.length === 1) {
+      app.append(el('p', 'to let C4br work on this site:'), el('h2', hosts[0], 'origin'));
+    } else {
+      app.append(el('p', `to let C4br work on these ${hosts.length} sites:`));
+      const list = el('ul', undefined, 'caps');
+      for (const h of hosts) list.append(el('li', h, 'origin'));
+      app.append(list);
+    }
+    app.append(el('p', 'Your browser will ask you to confirm, once for all of them. You can revoke any of them at any time in the browser’s extension settings.', 'muted'));
     const row = el('div', undefined, 'row');
-    const allow = el('button', 'Allow this site', 'primary');
+    const allow = el('button', hosts.length === 1 ? 'Allow this site' : 'Allow these sites', 'primary');
     const deny = el('button', 'Deny');
     allow.onclick = async () => {
       let granted = false;
       try {
-        granted = await browser.permissions.request({ origins: [toOriginPattern(c.host!)] });
+        granted = await browser.permissions.request({ origins: hosts.map(toOriginPattern) });
       } catch {
         granted = false;
       }

@@ -2,7 +2,7 @@
 
 import { NavLink, Stack, Text } from '@mantine/core'
 import useSWR from 'swr'
-import { IconAdjustments, IconLayoutDashboard, IconPuzzle, IconShieldLock, type Icon } from '@tabler/icons-react'
+import { IconAdjustments, IconInbox, IconLayoutDashboard, IconPuzzle, IconShieldLock, IconStar, type Icon } from '@tabler/icons-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AppSwitch } from './AppSwitch'
@@ -25,7 +25,14 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   },
 ]
 
-const adminGroup = { label: 'Admin', items: [{ href: '/admin/site-policy', label: 'Site policy', icon: IconShieldLock }] }
+const adminGroup = {
+  label: 'Admin',
+  items: [
+    { href: '/admin/site-policy', label: 'Site policy', icon: IconShieldLock },
+    { href: '/admin/destinations', label: 'Destinations', icon: IconStar },
+    { href: '/admin/proposals', label: 'Proposals', icon: IconInbox },
+  ],
+}
 
 const LINK_STYLE = { borderRadius: 8, fontFamily: 'var(--font-mono), monospace', fontSize: 13 }
 

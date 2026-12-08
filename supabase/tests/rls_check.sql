@@ -56,3 +56,76 @@ DO $$ BEGIN
 EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: anon cannot read the history';
 END $$;
 RESET ROLE;
+
+-- ── 002: channels, destinations, proposals, saved sites ──────────────────────────────
+INSERT INTO auth.users (id, email) VALUES ('00000000-0000-0000-0000-00000000000b', 'b@x.test') ON CONFLICT DO NOTHING;
+INSERT INTO public.ext_destinations (name, kind, host, url, active) VALUES
+  ('r/SaaS', 'community', 'www.reddit.com', 'https://www.reddit.com/r/SaaS', true),
+  ('Retired forum', 'forum', 'old-forum.example.org', NULL, false)
+  ON CONFLICT (host, name) DO NOTHING;
+INSERT INTO public.ext_channels (user_id, name, host) VALUES ('00000000-0000-0000-0000-00000000000b', 'B''s channel', 'forum.example.org');
+DO $$ BEGIN
+  INSERT INTO public.ext_channels (user_id, name, host) VALUES ('00000000-0000-0000-0000-00000000000b', 'bad', 'evil.com/?q=reddit.com');
+  RAISE EXCEPTION 'FAIL: a channel with an invalid host was accepted';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK: channel hosts must be host patterns';
+END $$;
+
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+INSERT INTO public.ext_channels (user_id, name, kind, host, daily_cap) VALUES (auth.uid(), 'My forum', 'forum', 'forum.example.org', 2);
+DO $$ DECLARE n INT; BEGIN
+  SELECT count(*) INTO n FROM public.ext_channels;
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL: user A sees % channels (expected only their own)', n; END IF;
+  RAISE NOTICE 'OK: users see only their own channels';
+END $$;
+DO $$ BEGIN
+  INSERT INTO public.ext_channels (user_id, name, host) VALUES ('00000000-0000-0000-0000-00000000000b', 'planted', 'x.example.org');
+  RAISE EXCEPTION 'FAIL: user A created a channel for user B';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: users cannot create channels for others';
+END $$;
+DO $$ DECLARE n INT; BEGIN
+  UPDATE public.ext_channels SET name = 'hijacked' WHERE user_id = '00000000-0000-0000-0000-00000000000b';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL: user A changed user B''s channel'; END IF;
+  RAISE NOTICE 'OK: users cannot change others'' channels';
+END $$;
+DO $$ DECLARE n INT; BEGIN
+  SELECT count(*) INTO n FROM public.ext_destinations;
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL: user sees % destinations (expected 1 active)', n; END IF;
+  RAISE NOTICE 'OK: users see only active destinations';
+END $$;
+DO $$ BEGIN
+  INSERT INTO public.ext_destinations (name, host) VALUES ('spam', 'spam.example.org');
+  RAISE EXCEPTION 'FAIL: a user could add a curated destination';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: users cannot add curated destinations';
+END $$;
+INSERT INTO public.ext_proposals (user_id, kind, host, note) VALUES (auth.uid(), 'add_site', 'forum.example.org', 'great forum');
+DO $$ BEGIN
+  INSERT INTO public.ext_proposals (user_id, kind, host, status) VALUES (auth.uid(), 'add_site', 'x.example.org', 'approved');
+  RAISE EXCEPTION 'FAIL: a user filed an already-approved proposal';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: proposals start pending';
+END $$;
+DO $$ BEGIN
+  UPDATE public.ext_proposals SET status = 'approved';
+  RAISE EXCEPTION 'FAIL: a user could approve a proposal';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: users cannot decide proposals';
+END $$;
+INSERT INTO public.ext_user_sites (user_id, host) VALUES (auth.uid(), 'www.reddit.com');
+DO $$ BEGIN
+  INSERT INTO public.ext_user_sites (user_id, host) VALUES ('00000000-0000-0000-0000-00000000000b', 'www.reddit.com');
+  RAISE EXCEPTION 'FAIL: user A saved a site for user B';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: users save only their own sites';
+END $$;
+RESET ROLE;
+SET ROLE anon;
+DO $$ BEGIN
+  PERFORM 1 FROM public.ext_destinations;
+  RAISE EXCEPTION 'FAIL: anon could read destinations';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: anon cannot read destinations';
+END $$;
+DO $$ BEGIN
+  PERFORM public.ext_is_host_pattern('x.com');
+  RAISE EXCEPTION 'FAIL: anon could call ext_is_host_pattern';
+EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: anon cannot call the helper function';
+END $$;
+RESET ROLE;
