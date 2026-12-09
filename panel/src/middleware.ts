@@ -5,7 +5,7 @@ import { competerLoginUrl, competerUrl, publicUrl } from '@/lib/competer'
 import { isAdminEmail } from '@/lib/auth/admin'
 
 /** Pages that need a session. /extension is public: it only shows the extension in this browser. */
-const PROTECTED = ['/dashboard', '/admin', '/channels', '/actions']
+const PROTECTED = ['/dashboard', '/admin', '/channels', '/actions', '/activity']
 
 /**
  * CompeteR-TG's middleware, adapted: refreshes the shared Supabase session on every request.

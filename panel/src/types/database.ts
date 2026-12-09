@@ -7,6 +7,11 @@ export type Profile = {
   email: string | null
   display_name: string | null
   avatar_url: string | null
+  /** Shared AI columns (CompeteR-2 writes them, encrypted with its ENCRYPTION_SECRET). Read only. */
+  ai_provider?: string | null
+  claude_api_key?: string | null
+  openai_api_key?: string | null
+  deepseek_api_key?: string | null
 }
 
 export type PolicyEntry = {
@@ -112,6 +117,39 @@ export type Proposal = {
 /** A hostname the user saved, to restore after a reinstall (RLS own rows). */
 export type UserSite = { user_id: string; host: string; saved_at: string }
 
+export type ActionStatus = 'draft' | 'approved' | 'prefilled' | 'posted' | 'removed' | 'cancelled'
+export type ActionSource = 'competer2_priority' | 'competer2_seed' | 'thread' | 'manual'
+export type ActionChannel = 'x' | 'reddit' | 'bluesky' | 'own'
+
+/** One item to place (migration 003). The approved_* columns are written by a trigger only. */
+export type Action = {
+  id: string
+  user_id: string
+  source: ActionSource
+  source_id: string | null
+  source_text: string | null
+  channel: ActionChannel
+  channel_id: string | null
+  host: string
+  target_url: string
+  community: string | null
+  title: string | null
+  text: string
+  status: ActionStatus
+  approved_title: string | null
+  approved_text: string | null
+  approved_url: string | null
+  approved_at: string | null
+  prefilled_at: string | null
+  posted_at: string | null
+  posted_url: string | null
+  removed_at: string | null
+  note: string | null
+  audit_id: string | null
+  created_at: string
+  updated_at: string
+}
+
 /** Insert: columns with a database default become optional. (Type aliases, not interfaces: supabase-js needs them.) */
 type Table<Row, Required extends keyof Row> = {
   Row: Row
@@ -133,6 +171,7 @@ export type Database = {
       ext_channels: Table<OutboundChannel, 'user_id' | 'name' | 'host'>
       ext_proposals: Table<Proposal, 'user_id' | 'kind' | 'host'>
       ext_user_sites: Table<UserSite, 'user_id' | 'host'>
+      ext_actions: Table<Action, 'user_id' | 'channel' | 'host' | 'target_url'>
     }
     Views: { [_ in never]: never }
     Functions: { [_ in never]: never }

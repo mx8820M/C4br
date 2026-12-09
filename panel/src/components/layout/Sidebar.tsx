@@ -2,7 +2,7 @@
 
 import { NavLink, Stack, Text } from '@mantine/core'
 import useSWR from 'swr'
-import { IconAdjustments, IconInbox, IconLayoutDashboard, IconPuzzle, IconShieldLock, IconStar, type Icon } from '@tabler/icons-react'
+import { IconActivity, IconAdjustments, IconInbox, IconSend, IconLayoutDashboard, IconPuzzle, IconShieldLock, IconStar, type Icon } from '@tabler/icons-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AppSwitch } from './AppSwitch'
@@ -13,13 +13,15 @@ interface NavItem {
   icon: Icon
 }
 
-/** CompeteR-TG's side menu, with this panel's pages. "Promote this post" (/actions/new) is opened from CompeteR-2. */
+/** CompeteR-TG's side menu, with this panel's pages. "Promote this post" (/actions/new?source=competer2…) is opened from CompeteR-2. */
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Workspace',
     items: [
       { href: '/dashboard', label: 'Dashboard', icon: IconLayoutDashboard },
+      { href: '/actions', label: 'Outbound', icon: IconSend },
       { href: '/channels', label: 'Channels', icon: IconAdjustments },
+      { href: '/activity', label: 'Activity', icon: IconActivity },
       { href: '/extension', label: 'Extension', icon: IconPuzzle },
     ],
   },

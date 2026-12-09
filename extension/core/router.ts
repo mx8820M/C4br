@@ -71,7 +71,11 @@ export interface RouterDeps {
 const tabId = z.number().int().nonnegative();
 export const ActionPayloads = {
   'page.read': z.object({ tabId, include: z.array(z.enum(['context'])).max(1).optional() }),
-  'page.fill': z.object({ tabId, fieldKey: z.string().min(1).max(128), text: z.string().min(1).max(40_000) }),
+  /** One box, or a few boxes of the same item (a title and its body): one fill for the limits. */
+  'page.fill': z.union([
+    z.object({ tabId, fieldKey: z.string().min(1).max(128), text: z.string().min(1).max(40_000) }),
+    z.object({ tabId, fills: z.array(z.object({ fieldKey: z.string().min(1).max(128), text: z.string().min(1).max(40_000) })).min(1).max(4) }),
+  ]),
   'page.navigate': z.object({ url: z.string().max(4096) }),
   'page.submit': z.object({ tabId, fieldKey: z.string().min(1).max(128) }),
 } as const;
@@ -86,6 +90,8 @@ const HostRequestPayload = z.union([
 ]);
 /** The app's copy of the user's own caps. They are merged strictest-wins, so they can only tighten. */
 export const MAX_USER_RULES = 200;
+/** How many audit entries `activity.get` returns. */
+export const ACTIVITY_MAX = 50;
 const RulesSetPayload = z.object({ rules: z.array(UserRuleSchema).max(MAX_USER_RULES) });
 
 const ACTION_OF: Record<Capability, LimitAction> = { 'page.read': 'read', 'page.navigate': 'read', 'page.fill': 'fill', 'page.submit': 'submit' };
@@ -159,6 +165,15 @@ async function control(deps: RouterDeps, kind: ControlKind, raw: unknown, sender
     if (!applied) return fail(msgId, 'SESSION_MISSING');
     const auditId = await audit(deps, { appId: app.appId, origin, kind, host: null, outcome: 'done', detail: `${rules.length} rule(s)` });
     return ok(msgId, { count: rules.length }, auditId);
+  }
+
+  if (kind === 'activity.get') {
+    // The panel's live activity: this app's own audit entries only (never another app's),
+    // and only for an app the user connected in this tab.
+    const state = await deps.store.read();
+    if (!liveSession(state, app.appId, tabId, now)) return fail(msgId, 'SESSION_MISSING');
+    const entries = state.audit.filter((e) => e.appId === app.appId).slice(-ACTIVITY_MAX).reverse();
+    return ok(msgId, { enabled: state.settings.enabled, entries });
   }
 
   if (kind === 'session.status') {
