@@ -11,5 +11,8 @@ export async function GET() {
     app_url:               !!process.env.NEXT_PUBLIC_APP_URL,
     competer_url:          !!process.env.NEXT_PUBLIC_COMPETER_URL,
   }
-  return NextResponse.json({ ok: Object.values(checks).every(Boolean), checks })
+  // Optional: drafting with the user's own AI key needs CompeteR-2's ENCRYPTION_SECRET. Without it
+  // everything else works, so it doesn't fail the health check.
+  const optional = { encryption_secret: (process.env.ENCRYPTION_SECRET ?? '').length >= 32 }
+  return NextResponse.json({ ok: Object.values(checks).every(Boolean), checks, optional })
 }

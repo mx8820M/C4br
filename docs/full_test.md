@@ -71,6 +71,8 @@ They need Playwright with Chromium and aren't in CI yet. `run-fill.cjs` and `run
 | C-6 | Session bound to its tab | P0 | Use a session id from another tab | `SESSION_WRONG_TAB` | `tests/router.test.ts` |
 | C-7 | Prompt flooding | P1 | 4 `session.open` without answering | the 4th `LIMIT_EXCEEDED` | `tests/router.test.ts` |
 | C-8 | Several sites in one prompt | P0 | `host.request` with `hosts` (≤ 20), one hard-blocked | one window lists the others; one browser prompt; all added on Allow; 21 hosts or an invalid one → `BAD_TARGET` | `tests/router.test.ts` |
+| C-10 | `activity.get` | P1 | Without a session; with one, after another app acted | `SESSION_MISSING`; only this app's entries, newest first | `tests/router.test.ts` |
+| C-11 | Title and body in one fill | P0 | `page.fill` with `fills` (2 boxes); with 5 | one fill counted (spacing doesn't stop the second box); `BAD_ENVELOPE` | `tests/router.test.ts` |
 | C-9 | `rules.set` | P0 | Without a session; with an invalid host; with caps | `SESSION_MISSING`; `BAD_ENVELOPE`; replaces the user rules, logged | `tests/router.test.ts` |
 | C-8 | Expired or decided consent | P1 | Answer after 10 min, or twice | no session created | `tests/router.test.ts` |
 
@@ -118,9 +120,9 @@ real pages with **Copy page as test fixture** to turn them into tests.
 | F-6 | Channels: load and save | P0 | `/channels` → change X's tone → Save | saved; CompeteR-2 drafts for X with it | `src/lib/channels/index.test.ts` (UI *Manual*) |
 | F-7 | Channels: LinkedIn refused | P0 | PUT `{ linkedin: … }` to `/api/channels` | 400 | `src/lib/channels/index.test.ts` |
 | F-8 | Channels: only sent fields written | P1 | Save one field | the others keep their values | `src/lib/channels/index.test.ts` |
-| F-9 | Promote page | P0 | CompeteR-2 → Promote on a post | the post; per channel Copy, Open (compose link), the limit | *Manual* |
+| F-9 | Promote page | P0 | CompeteR-2 → Promote on a post | `/actions/new` with the post and the places to tick | *Manual* |
 | F-10 | Promote: someone else's post | P0 | `/actions/new?kind=priority&id=<another user's id>` | "Post not found" (RLS) | *Manual* |
-| F-11 | Promote: over the limit | P2 | A post over 280 chars | X card red, Open disabled | *Manual* |
+| F-11 | Over the limit | P2 | An X item over 280 chars | the counter is red and Approve is disabled | *Manual* |
 | F-12 | Your channels | P0 | `/channels` → Add a channel with an address → Save; Edit; Remove | the hostname fills in from the address; listed; edited; gone | `src/lib/outbound/index.test.ts` (inputs; UI *Manual*) |
 | F-13 | Channel on another host refused | P0 | Hostname `www.reddit.com`, address `https://evil.com/…` | "The address must be on the hostname you entered" | `src/lib/outbound/index.test.ts` |
 | F-14 | Limits card | P1 | Add a channel: the Limits card is collapsed; open it, set 2/day, Save with the extension connected | the extension's rules hold the cap (`rules.set` in the popup's log) | `tests/router.test.ts`, `src/lib/outbound/index.test.ts` (UI *Manual*) |
@@ -130,6 +132,23 @@ real pages with **Copy page as test fixture** to turn them into tests.
 | F-18 | Other users' rows | P0 | As user A: read, change or create user B's channels, sites or proposals | nothing; refused | `scripts/check-migrations.sh` (`rls_check.sql`) |
 | F-19 | Save my sites | P1 | `/extension` → Save my sites | the saved list shows the allowed hostnames; nothing is saved without the click | *Manual* |
 | F-20 | Restore my sites | P0 | Remove the extension, reinstall, connect, `/extension` → Restore | one C4br window listing all (≤ 20) sites, one browser prompt; all allowed after "Allow" | `tests/router.test.ts` (UI *Manual*) |
+
+### F2 — Outbound actions and activity (#6)
+
+| ID | Case | Pri | Steps | Expected | Automated |
+|---|---|---|---|---|---|
+| F-21 | Promote creates drafts | P0 | CompeteR-2 → Promote → tick places → Create | one item per place, each a draft with the post's text | `src/lib/actions/index.test.ts` (inputs; UI *Manual*) |
+| F-22 | Hostname from the address | P0 | POST an action with a `host` field | refused; the host is always the address's | `src/lib/actions/index.test.ts` |
+| F-23 | Approval kept by the database | P0 | Insert as approved; set `approved_text` directly; edit after approving; prefill a draft | draft; unchanged; approval forgotten; refused | `rls_check.sql` |
+| F-24 | Draft with AI | P0 | An item with the user's Claude/OpenAI/DeepSeek key in CompeteR | a draft in the channel's style, under the limit, with a title only for a new Reddit/forum post | `src/lib/actions/index.test.ts` (prompt, parsing; the call *Manual*) |
+| F-25 | No key, no secret | P1 | A user without a key; a server without `ENCRYPTION_SECRET` | "needs your own AI API key"; 503 "not set up"; the rest works | *Manual* |
+| F-26 | Answer a thread | P1 | New → Answer a thread → **Read it with C4br** (or paste) → Create → Draft | the thread's text is taken only on the click; the answer has no title | *Manual* |
+| F-27 | Open and prefill | P0 | An approved item, site allowed | new tab, title and body filled in one fill, rules and limit shown, status "Filled in", audit id stored | `src/lib/actions/index.test.ts` (box picking; flow *Manual*) |
+| F-28 | Prefill refusals | P1 | Site not allowed; Firefox data permission off; limit reached | a C4br window to allow it; the data window; "Today's limit … is reached" | *Manual* |
+| F-29 | Copy is always there | P0 | No extension | Copy text and Open the site work; nothing needs C4br | *Manual* |
+| F-30 | Posted and removed | P1 | Mark as posted with its address; Report removal | status and times; a removed-post proposal reaches `/admin/proposals` | *Manual* |
+| F-31 | Other users' items | P0 | As user A: read or change user B's actions | nothing | `rls_check.sql` |
+| F-32 | Activity | P1 | `/activity` with the extension connected, then prefill elsewhere | the new entries appear within a few seconds; only this panel's | `tests/router.test.ts` (UI *Manual*) |
 
 ## G — Site policy admin and the public list
 

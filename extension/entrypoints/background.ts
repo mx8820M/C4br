@@ -61,7 +61,16 @@ export default defineBackground(() => {
       }
       if (target.tabId === null) return { ok: false, code: 'BAD_TARGET' };
       if (capability === 'page.submit') return { ok: false, code: 'NOT_AVAILABLE', detail: 'G2 arrives in R2' };
-      return runAgent(target.tabId, capability === 'page.read' ? { op: 'read', ...payload } : { op: 'fill', ...payload });
+      if (capability === 'page.read') return runAgent(target.tabId, { op: 'read', ...payload });
+      // Several boxes of one item: filled in order, reported together; the first failure stops.
+      const fills = 'fills' in payload ? payload.fills : [payload as { fieldKey: string; text: string }];
+      const results: unknown[] = [];
+      for (const f of fills) {
+        const r = await runAgent(target.tabId, { op: 'fill', fieldKey: f.fieldKey, text: f.text });
+        if (!r.ok) return results.length ? { ...r, detail: `${r.detail ?? r.code} (after ${results.length} filled)` } : r;
+        results.push(r.result);
+      }
+      return { ok: true, result: 'fills' in payload ? { fills: results } : results[0] };
     },
   };
 

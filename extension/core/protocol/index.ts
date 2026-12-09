@@ -104,7 +104,7 @@ export function checkEnvelope(
 }
 
 /** Handshake and housekeeping kinds, handled before the permission checklist. */
-export const CONTROL_KINDS = ['hello', 'session.open', 'session.status', 'session.close', 'host.request', 'data.request', 'rules.set'] as const;
+export const CONTROL_KINDS = ['hello', 'session.open', 'session.status', 'session.close', 'host.request', 'data.request', 'rules.set', 'activity.get'] as const;
 
 /** How many hostnames one host.request may ask for (restoring saved sites asks for several at once). */
 export const MAX_HOSTS_PER_REQUEST = 20;

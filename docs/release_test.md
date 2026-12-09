@@ -30,6 +30,7 @@ running one twice is harmless.
 |---|---|---|
 | `001_ext_site_policy.sql` | `ext_policy_entries`, append-only `ext_policy_history` (its newest id is the list's version). Service role only: RLS with no policies, privileges revoked from `anon`/`authenticated` | ☐ |
 | `002_ext_channels.sql` | `ext_destinations` (users read active ones), `ext_channels` and `ext_user_sites` (own rows), `ext_proposals` (users file pending ones, admins decide). **Run before the deploy** that adds Channels → Your channels | ☐ |
+| `003_ext_actions.sql` | `ext_actions` (own rows) and the trigger that keeps the approval: it records the exact text, title and address, forgets it on any edit, and refuses "prefilled" without one. **Run before the deploy** that adds Outbound | ☐ |
 
 A new migration in a release is listed here, with "run before / after the deploy".
 
@@ -40,6 +41,7 @@ A new migration in a release is listed here, with "run before / after the deploy
 | `.env.ext` exists and is owner-only | `ls -l /home/CompeteR-Deployment/.env.ext` → `-rw-------` | ☐ |
 | It holds `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_EMAILS` (names only, never print values) | `cut -d= -f1 .env.ext` | ☐ |
 | `AUTH_NEXT_ORIGINS` in `.env.production` includes `https://ext.competer.xyz` | `grep -c ext.competer.xyz .env.production` → 1 | ☐ |
+| For "Draft with AI": `ENCRYPTION_SECRET` in `.env.ext` equals CompeteR-2's (compare hashes, never print it) | `diff <(grep ^ENCRYPTION_SECRET= .env.ext \| sha256sum) <(grep ^ENCRYPTION_SECRET= .env.production \| sha256sum) && echo same` | ☐ |
 
 A missing `.env.ext` makes `docker compose up -d` refuse to start **every** service.
 
@@ -68,11 +70,15 @@ The nginx reload every time (CompeteR-2 `DEPLOYMENT.md` §5, "no 502 after a dep
 | 5 | `/admin/site-policy` as an `ADMIN_EMAILS` user | the list and the change history load (a 500 here means migration 001 is missing) | ☐ |
 | 6 | `/admin/site-policy` as any other user | redirected to `/dashboard`; `/api/admin/site-policy` answers 403 | ☐ |
 | 7 | `/channels` | X, Reddit and Bluesky tabs load the saved values; **Save** shows "Channel settings saved." | ☐ |
-| 8 | CompeteR-2 → a post in the queue → **Promote** | opens `/actions/new` with the post and Copy / Open buttons per channel | ☐ |
+| 8 | CompeteR-2 → a post in the queue → **Promote** | opens `/actions/new` with the post and the places to tick | ☐ |
 | 9 | The app switch in all three apps | the puzzle piece links to the panel, highlighted here | ☐ |
 | 10 | `/channels` → **Add a channel** → Save, then Edit and Remove it | listed, then gone (a 500 here means migration 002 is missing) | ☐ |
 | 11 | `/admin/destinations` and `/admin/proposals` as an admin | both load; an active destination shows in `/api/public/site-policy` → `recommended` | ☐ |
 | 12 | `/extension` → **Save my sites** | the saved list appears under "Saved to your account" | ☐ |
+| 13 | CompeteR-2 → **Promote** → tick X and Reddit (a subreddit) → **Create drafts** | two items under **Outbound** (a 500 here means migration 003 is missing) | ☐ |
+| 14 | An item → **Draft with AI** | a draft for that place (a 503 "not set up" means `ENCRYPTION_SECRET` is missing; "needs your own AI API key" means the account has none) | ☐ |
+| 15 | **Approve**, edit one word | the approval is gone; approve again | ☐ |
+| 16 | **Open and prefill** (extension connected, site allowed) | a new tab with the box filled; the status turns "Filled in"; **Activity** lists `page.navigate`, `page.read`, `page.fill` | ☐ |
 
 ### 3.2 The extension (when a new build ships)
 

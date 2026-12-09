@@ -135,6 +135,19 @@ describe('router: handshake', () => {
     expect(await route(s.deps, s.msg('rules.set', { rules: [] }), s.fromApp)).toMatchObject({ ok: true, result: { count: 0 } });
     expect((await s.deps.store.read()).settings.rules).toEqual([]);
   });
+  it('activity.get needs a session and returns only this app\'s entries, newest first', async () => {
+    const s = setup();
+    expect(await route(s.deps, s.msg('activity.get'), s.fromApp)).toMatchObject({ ok: false, code: 'SESSION_MISSING' });
+    await connect(s);
+    await s.deps.store.update((st) => ({ state: { ...st, audit: [...st.audit, { id: 'au_other', at: 1, appId: 'someone-else', origin: 'https://x.example', kind: 'page.fill', host: 'x.example', outcome: 'done' }] }, result: null }));
+    await route(s.deps, s.msg('rules.set', { rules: [] }), s.fromApp);
+    const r = await route(s.deps, s.msg('activity.get'), s.fromApp);
+    expect(r.ok).toBe(true);
+    const entries = (r as { result: { entries: Array<{ appId: string; kind: string }> } }).result.entries;
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.every((e) => e.appId === 'competer-ext')).toBe(true);
+    expect(entries[0]!.kind).toBe('rules.set');
+  });
 });
 
 describe('router: actions', () => {
@@ -154,6 +167,15 @@ describe('router: actions', () => {
     const st = await s.deps.store.read();
     expect(Object.values(st.limits.counts)).toEqual([1]);
     expect(st.audit.at(-1)).toMatchObject({ kind: 'page.fill', host: 'www.reddit.com', outcome: 'done' });
+  });
+  it('a title and its body fill as one action, counted once', async () => {
+    const { s, sessionId } = await ready();
+    const r = await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fills: [{ fieldKey: 'fk_t', text: 'Title' }, { fieldKey: 'fk_b', text: 'Body' }] }, { sessionId }), s.fromApp);
+    expect(r.ok).toBe(true);
+    expect(s.executed).toEqual(['page.fill']);
+    expect(Object.values((await s.deps.store.read()).limits.counts)).toEqual([1]);
+    const five = Array.from({ length: 5 }, (_, i) => ({ fieldKey: `fk_${i}`, text: 'x' }));
+    expect(await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fills: five }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_ENVELOPE' });
   });
   it('spacing stops a second fill right away, and the refusal is logged without executing', async () => {
     const { s, sessionId } = await ready();

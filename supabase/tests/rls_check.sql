@@ -129,3 +129,52 @@ DO $$ BEGIN
 EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK: anon cannot call the helper function';
 END $$;
 RESET ROLE;
+
+-- ── 003: outbound actions and the approval guard ─────────────────────────────────────
+INSERT INTO public.ext_actions (user_id, channel, host, target_url, text)
+  VALUES ('00000000-0000-0000-0000-00000000000b', 'reddit', 'www.reddit.com', 'https://www.reddit.com/r/SaaS/submit', 'B''s draft');
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+INSERT INTO public.ext_actions (user_id, channel, host, target_url, text, status, approved_text, approved_at)
+  VALUES (auth.uid(), 'reddit', 'www.reddit.com', 'https://www.reddit.com/r/SaaS/submit', 'Hello', 'prefilled', 'planted', now());
+DO $$ DECLARE r public.ext_actions; BEGIN
+  SELECT * INTO r FROM public.ext_actions;
+  IF r.status <> 'draft' OR r.approved_text IS NOT NULL THEN RAISE EXCEPTION 'FAIL: an action was created approved (%)', r.status; END IF;
+  RAISE NOTICE 'OK: actions start as drafts, approval cannot be planted';
+END $$;
+DO $$ BEGIN
+  UPDATE public.ext_actions SET status = 'prefilled';
+  RAISE EXCEPTION 'FAIL: an unapproved action was marked prefilled';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK: prefilled needs an approval';
+END $$;
+DO $$ DECLARE r public.ext_actions; BEGIN
+  UPDATE public.ext_actions SET status = 'approved';
+  SELECT * INTO r FROM public.ext_actions;
+  IF r.approved_text <> 'Hello' OR r.approved_url <> 'https://www.reddit.com/r/SaaS/submit' OR r.approved_at IS NULL THEN RAISE EXCEPTION 'FAIL: the approval did not record the exact text and address'; END IF;
+  UPDATE public.ext_actions SET approved_text = 'something else';
+  SELECT * INTO r FROM public.ext_actions;
+  IF r.approved_text <> 'Hello' THEN RAISE EXCEPTION 'FAIL: the approved text was changed directly'; END IF;
+  UPDATE public.ext_actions SET text = 'Hello!';
+  SELECT * INTO r FROM public.ext_actions;
+  IF r.status <> 'draft' OR r.approved_at IS NOT NULL THEN RAISE EXCEPTION 'FAIL: editing kept the approval'; END IF;
+  RAISE NOTICE 'OK: approval records the exact text and address and is lost on any edit';
+END $$;
+DO $$ DECLARE n INT; BEGIN
+  SELECT count(*) INTO n FROM public.ext_actions;
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL: user A sees % actions', n; END IF;
+  UPDATE public.ext_actions SET note = 'x' WHERE user_id = '00000000-0000-0000-0000-00000000000b';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL: user A changed user B''s action'; END IF;
+  RAISE NOTICE 'OK: users see and change only their own actions';
+END $$;
+DO $$ BEGIN
+  INSERT INTO public.ext_actions (user_id, channel, host, target_url) VALUES (auth.uid(), 'reddit', '*.reddit.com', 'https://www.reddit.com/');
+  RAISE EXCEPTION 'FAIL: an action accepted a wildcard host';
+EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK: actions target one exact hostname';
+END $$;
+DO $$ BEGIN
+  PERFORM public.ext_actions_guard();
+  RAISE EXCEPTION 'FAIL: users can call the trigger function';
+EXCEPTION WHEN insufficient_privilege OR feature_not_supported THEN RAISE NOTICE 'OK: the trigger function is not callable';
+END $$;
+RESET ROLE;

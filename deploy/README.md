@@ -23,10 +23,11 @@ and `competer_tg_service`. This folder holds the pieces that belong to C4br:
 | `NEXT_PUBLIC_COMPETER_TG_URL` | C4br → GitHub **variable** (optional) | no | CompeteR-TG's address (app switch) | `https://tg.competer.xyz` |
 | `SUPABASE_SERVICE_ROLE_KEY` | server, `.env.ext` | **yes** | Supabase → API keys → service_role (as in `.env.production`) | |
 | `ADMIN_EMAILS` | server, `.env.ext` | no | who may edit the site policy | `you@example.com` |
+| `ENCRYPTION_SECRET` | server, `.env.ext` | **yes** | optional, for "Draft with AI": **exactly** CompeteR-2's value from `.env.production` (no rotation path) | |
 
 GitHub: **Settings → Secrets and variables → Actions**, tab *Secrets* or *Variables*. Secrets are
 encrypted and never shown, not even in this public repository's logs; pull requests from forks
-get none. The `service_role` key and `.env.ext` never go to GitHub.
+get none. The `service_role` key, `ENCRYPTION_SECRET` and `.env.ext` never go to GitHub.
 
 ## Order
 
