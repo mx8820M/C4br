@@ -1,7 +1,7 @@
 /**
  * The background router: every message from a gateway lands here.
  *
- * Control kinds (hello, session.open/status/close, host.request) set up trust: they check
+ * Control kinds (hello, session.open/status/close, host.request, data.request, rules.set) set up trust: they check
  * the envelope and the sender's browser-stamped origin, and anything that grants something
  * goes through the consent window, a real extension window no page can draw over.
  * Action kinds (page.read, page.fill, page.navigate, page.submit) go through `evaluate`,
@@ -12,6 +12,7 @@
 import {
   CAPABILITIES,
   CONTROL_KINDS,
+  MAX_HOSTS_PER_REQUEST,
   checkEnvelope,
   fail,
   ok,
@@ -28,7 +29,7 @@ import { commitSuccess, pruneLimitState, stampAttempt, type LimitAction } from '
 import { appendAudit, newId, type AuditEntry } from './audit';
 import type { Store } from './storage/store';
 import type { PendingConsent, State } from './storage/state';
-import type { BundledPolicy } from './policy/site-policy';
+import { UserRuleSchema, type BundledPolicy } from './policy/site-policy';
 import { z } from 'zod';
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -78,7 +79,14 @@ export type ActionPayload = z.infer<(typeof ActionPayloads)[Capability]>;
 
 const SessionOpenPayload = z.object({ capabilities: z.array(z.enum(CAPABILITIES)).min(1).max(CAPABILITIES.length) });
 const SessionStatusPayload = z.object({ consentId: z.string().max(128) });
-const HostRequestPayload = z.object({ host: z.string().max(253) });
+/** One hostname (`host`) or several at once (`hosts`, e.g. restoring saved sites): one window, one browser prompt. */
+const HostRequestPayload = z.union([
+  z.object({ host: z.string().max(253) }),
+  z.object({ hosts: z.array(z.string().max(253)).min(1).max(MAX_HOSTS_PER_REQUEST) }),
+]);
+/** The app's copy of the user's own caps. They are merged strictest-wins, so they can only tighten. */
+export const MAX_USER_RULES = 200;
+const RulesSetPayload = z.object({ rules: z.array(UserRuleSchema).max(MAX_USER_RULES) });
 
 const ACTION_OF: Record<Capability, LimitAction> = { 'page.read': 'read', 'page.navigate': 'read', 'page.fill': 'fill', 'page.submit': 'submit' };
 
@@ -138,13 +146,28 @@ async function control(deps: RouterDeps, kind: ControlKind, raw: unknown, sender
     return ok(msgId, { closed: true });
   }
 
+  if (kind === 'rules.set') {
+    // Replaces the user's own caps with the app's copy. Only an app the user connected may do
+    // this; a rule can only make a site stricter (effectiveRule), never allow anything.
+    const p = RulesSetPayload.safeParse(req.payload);
+    if (!p.success) return fail(msgId, 'BAD_ENVELOPE', 'payload');
+    const rules = p.data.rules.map((r) => ({ ...r, host: r.host.toLowerCase() }));
+    const applied = await deps.store.update((s) => {
+      if (!liveSession(s, app.appId, tabId, now)) return { state: s, result: false };
+      return { state: { ...s, settings: { ...s.settings, rules } }, result: true };
+    });
+    if (!applied) return fail(msgId, 'SESSION_MISSING');
+    const auditId = await audit(deps, { appId: app.appId, origin, kind, host: null, outcome: 'done', detail: `${rules.length} rule(s)` });
+    return ok(msgId, { count: rules.length }, auditId);
+  }
+
   if (kind === 'session.status') {
     const p = SessionStatusPayload.safeParse(req.payload);
     if (!p.success) return fail(msgId, 'BAD_ENVELOPE', 'payload');
     const state = await deps.store.read();
     const c = state.consents.find((x) => x.consentId === p.data.consentId && x.appId === app.appId && x.tabId === tabId);
     if (!c) return fail(msgId, 'SESSION_MISSING', 'unknown consent');
-    return ok(msgId, { status: c.status, sessionId: c.sessionId ?? null, host: c.host ?? null });
+    return ok(msgId, { status: c.status, sessionId: c.sessionId ?? null, host: c.host ?? null, hosts: c.hosts ?? (c.host ? [c.host] : []) });
   }
 
   // session.open, host.request and data.request create a pending consent and open the window.
@@ -163,13 +186,16 @@ async function control(deps: RouterDeps, kind: ControlKind, raw: unknown, sender
     consent = { consentId: newId('cs', now), type: 'session', appId: app.appId, origin, tabId, createdAt: now, capabilities: caps, status: 'pending' };
   } else {
     const p = HostRequestPayload.safeParse(req.payload);
-    if (!p.success || !isValidPattern(p.data.host.toLowerCase())) return fail(msgId, 'BAD_TARGET', 'host pattern');
-    const host = p.data.host.toLowerCase();
-    if (isHardBlocked(host.startsWith('*.') ? host.slice(2) : host)) return fail(msgId, 'HOST_BLOCKED', 'hard');
+    if (!p.success) return fail(msgId, 'BAD_TARGET', 'host pattern');
+    const asked = [...new Set(('host' in p.data ? [p.data.host] : p.data.hosts).map((h) => h.toLowerCase()))];
+    if (asked.some((h) => !isValidPattern(h))) return fail(msgId, 'BAD_TARGET', 'host pattern');
+    // Hard-blocked hostnames are dropped; asking only for those is refused.
+    const hosts = asked.filter((h) => !isHardBlocked(h.startsWith('*.') ? h.slice(2) : h));
+    if (hosts.length === 0) return fail(msgId, 'HOST_BLOCKED', 'hard');
     // Only an app with a live session may even ask.
     const state = await deps.store.read();
     if (!liveSession(state, app.appId, tabId, now)) return fail(msgId, 'SESSION_MISSING');
-    consent = { consentId: newId('cs', now), type: 'host', appId: app.appId, origin, tabId, createdAt: now, host, status: 'pending' };
+    consent = { consentId: newId('cs', now), type: 'host', appId: app.appId, origin, tabId, createdAt: now, host: hosts[0], hosts, status: 'pending' };
   }
 
   const accepted = await deps.store.update((s) => {
@@ -181,7 +207,7 @@ async function control(deps: RouterDeps, kind: ControlKind, raw: unknown, sender
   });
   if (!accepted) return fail(msgId, 'LIMIT_EXCEEDED', 'too many pending prompts');
   await deps.openConsent(consent.consentId);
-  await audit(deps, { appId: app.appId, origin, kind, host: consent.host ?? null, outcome: 'allowed', detail: 'consent opened' });
+  await audit(deps, { appId: app.appId, origin, kind, host: consent.host ?? null, outcome: 'allowed', detail: consent.hosts && consent.hosts.length > 1 ? `consent opened (${consent.hosts.length} hosts)` : 'consent opened' });
   return ok(msgId, { status: 'pending', consentId: consent.consentId });
 }
 
@@ -220,10 +246,12 @@ export async function decideConsent(
     } else if (c.type === 'data') {
       updated = { ...c, status: decision.granted === true ? 'approved' : 'denied' };
     } else {
-      if (decision.granted !== true || !c.host) {
+      const asked = c.hosts ?? (c.host ? [c.host] : []);
+      if (decision.granted !== true || asked.length === 0) {
         updated = { ...c, status: 'denied' };
       } else {
-        const hosts = next.settings.allowedHosts.includes(c.host) ? next.settings.allowedHosts : [...next.settings.allowedHosts, c.host];
+        // The browser grants all the origins of one prompt or none of them.
+        const hosts = [...next.settings.allowedHosts, ...asked.filter((h) => !next.settings.allowedHosts.includes(h))];
         next = { ...next, settings: { ...next.settings, allowedHosts: hosts } };
         updated = { ...c, status: 'approved' };
       }
@@ -233,7 +261,7 @@ export async function decideConsent(
   });
   if (decided) {
     await audit(deps, { appId: decided.appId, origin: decided.origin, kind: `consent.${decided.type}`, host: decided.host ?? null, outcome: decided.status === 'approved' ? 'done' : 'denied' });
-    await deps.pushToTab(decided.tabId, 'consent.decided', { consentId, status: decided.status, sessionId: decided.sessionId ?? null, host: decided.host ?? null }).catch(() => undefined);
+    await deps.pushToTab(decided.tabId, 'consent.decided', { consentId, status: decided.status, sessionId: decided.sessionId ?? null, host: decided.host ?? null, hosts: decided.hosts ?? (decided.host ? [decided.host] : []) }).catch(() => undefined);
   }
   return decided;
 }

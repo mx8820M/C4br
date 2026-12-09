@@ -70,6 +70,8 @@ They need Playwright with Chromium and aren't in CI yet. `run-fill.cjs` and `run
 | C-5 | Wrong origin | P0 | Same message from another site | `APP_ORIGIN_MISMATCH` | `tests/router.test.ts`, `tests/evaluate.test.ts` |
 | C-6 | Session bound to its tab | P0 | Use a session id from another tab | `SESSION_WRONG_TAB` | `tests/router.test.ts` |
 | C-7 | Prompt flooding | P1 | 4 `session.open` without answering | the 4th `LIMIT_EXCEEDED` | `tests/router.test.ts` |
+| C-8 | Several sites in one prompt | P0 | `host.request` with `hosts` (≤ 20), one hard-blocked | one window lists the others; one browser prompt; all added on Allow; 21 hosts or an invalid one → `BAD_TARGET` | `tests/router.test.ts` |
+| C-9 | `rules.set` | P0 | Without a session; with an invalid host; with caps | `SESSION_MISSING`; `BAD_ENVELOPE`; replaces the user rules, logged | `tests/router.test.ts` |
 | C-8 | Expired or decided consent | P1 | Answer after 10 min, or twice | no session created | `tests/router.test.ts` |
 
 ## D — Agent: read, limits, fill
@@ -119,6 +121,15 @@ real pages with **Copy page as test fixture** to turn them into tests.
 | F-9 | Promote page | P0 | CompeteR-2 → Promote on a post | the post; per channel Copy, Open (compose link), the limit | *Manual* |
 | F-10 | Promote: someone else's post | P0 | `/actions/new?kind=priority&id=<another user's id>` | "Post not found" (RLS) | *Manual* |
 | F-11 | Promote: over the limit | P2 | A post over 280 chars | X card red, Open disabled | *Manual* |
+| F-12 | Your channels | P0 | `/channels` → Add a channel with an address → Save; Edit; Remove | the hostname fills in from the address; listed; edited; gone | `src/lib/outbound/index.test.ts` (inputs; UI *Manual*) |
+| F-13 | Channel on another host refused | P0 | Hostname `www.reddit.com`, address `https://evil.com/…` | "The address must be on the hostname you entered" | `src/lib/outbound/index.test.ts` |
+| F-14 | Limits card | P1 | Add a channel: the Limits card is collapsed; open it, set 2/day, Save with the extension connected | the extension's rules hold the cap (`rules.set` in the popup's log) | `tests/router.test.ts`, `src/lib/outbound/index.test.ts` (UI *Manual*) |
+| F-15 | Limits only tighten | P0 | Set 10 000/day and 0 minutes | the effective limit stays at the site policy's | `src/lib/outbound/index.test.ts`, `tests/router.test.ts` |
+| F-16 | Pick from curated | P1 | `/channels` → Pick from curated → Add | the form opens filled in; after saving the card says "Added" | *Manual* |
+| F-17 | Propose a site / report a removed post | P1 | Propose `forum.example.org`; "Post removed?" on a channel | listed under "Your proposals" as pending | *Manual* |
+| F-18 | Other users' rows | P0 | As user A: read, change or create user B's channels, sites or proposals | nothing; refused | `scripts/check-migrations.sh` (`rls_check.sql`) |
+| F-19 | Save my sites | P1 | `/extension` → Save my sites | the saved list shows the allowed hostnames; nothing is saved without the click | *Manual* |
+| F-20 | Restore my sites | P0 | Remove the extension, reinstall, connect, `/extension` → Restore | one C4br window listing all (≤ 20) sites, one browser prompt; all allowed after "Allow" | `tests/router.test.ts` (UI *Manual*) |
 
 ## G — Site policy admin and the public list
 
@@ -131,6 +142,10 @@ real pages with **Copy page as test fixture** to turn them into tests.
 | G-5 | Tables closed to users | P0 | As `authenticated`/`anon`: read, write | `insufficient_privilege` | `scripts/check-migrations.sh` (`supabase/tests/rls_check.sql`) |
 | G-6 | CompeteR-2 untouched | P0 | Apply in a CompeteR-2-like database | its profiles, policies, sign-up function unchanged; only `ext_` tables added | `scripts/check-migrations.sh` (`shared_check.sql`) |
 | G-7 | Idempotent | P0 | Apply every migration twice | no error | `scripts/check-migrations.sh` |
+| G-8 | Destinations | P1 | `/admin/destinations` → add, deactivate, remove | users see active ones only; each change is in the site-policy history and the version grows | `rls_check.sql` (visibility; UI *Manual*) |
+| G-9 | Recommended in the live list | P0 | `/api/public/site-policy` with an active destination | listed in `recommended`; the extension's parser accepts it | `src/lib/outbound/index.test.ts` |
+| G-10 | Proposals | P1 | `/admin/proposals` → approve an "add this site" with "list it" | the proposal is approved and the destination exists; a second decision answers "Already decided" | *Manual* |
+| G-11 | Users cannot decide | P0 | As a user: insert a proposal as `approved`, update one | refused | `rls_check.sql` |
 
 ## H — CompeteR-2 integration
 

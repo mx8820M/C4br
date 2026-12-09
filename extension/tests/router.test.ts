@@ -100,6 +100,41 @@ describe('router: handshake', () => {
     await decideConsent(s.deps, (r2 as { result: { consentId: string } }).result.consentId, { approve: true, granted: true });
     expect((await s.deps.store.read()).settings.allowedHosts).toEqual(['www.reddit.com']);
   });
+  it('host.request with several hosts opens one consent, drops hard-blocked ones, and adds all of them on one grant', async () => {
+    const s = setup();
+    await connect(s);
+    const r = await route(s.deps, s.msg('host.request', { hosts: ['www.reddit.com', 'Forum.Example.org', 'accounts.google.com', 'www.reddit.com'] }), s.fromApp);
+    expect(r).toMatchObject({ ok: true, result: { status: 'pending' } });
+    expect(s.opened).toHaveLength(2); // the session's window and this one
+    const st = await s.deps.store.read();
+    const c = st.consents.at(-1)!;
+    expect(c.hosts).toEqual(['www.reddit.com', 'forum.example.org']);
+    await decideConsent(s.deps, c.consentId, { approve: true, granted: true });
+    expect((await s.deps.store.read()).settings.allowedHosts).toEqual(['www.reddit.com', 'forum.example.org']);
+    expect(await route(s.deps, s.msg('host.request', { hosts: ['accounts.google.com'] }), s.fromApp)).toMatchObject({ ok: false, code: 'HOST_BLOCKED' });
+    expect(await route(s.deps, s.msg('host.request', { hosts: ['ok.example.org', 'evil.com/?q=reddit.com'] }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_TARGET' });
+    const tooMany = Array.from({ length: 21 }, (_, i) => `s${i}.example.org`);
+    expect(await route(s.deps, s.msg('host.request', { hosts: tooMany }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_TARGET' });
+  });
+  it('rules.set needs a session, replaces the user rules, and can only tighten', async () => {
+    const s = setup();
+    const rules = [{ host: 'www.reddit.com', dailyCap: 1, minSpacingSeconds: 3600 }];
+    expect(await route(s.deps, s.msg('rules.set', { rules }), s.fromApp)).toMatchObject({ ok: false, code: 'SESSION_MISSING' });
+    await connect(s);
+    expect(await route(s.deps, s.msg('rules.set', { rules: [{ host: 'evil.com/x' }] }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_ENVELOPE' });
+    const r = await route(s.deps, s.msg('rules.set', { rules }), s.fromApp);
+    expect(r).toMatchObject({ ok: true, result: { count: 1 } });
+    expect((await s.deps.store.read()).settings.rules).toEqual(rules);
+    expect((await s.deps.store.read()).audit.at(-1)).toMatchObject({ kind: 'rules.set', outcome: 'done' });
+    // A looser user value never applies: the merge is strictest-wins under the bundled ceiling.
+    const { effectiveRule } = await import('../core/policy/site-policy');
+    const loose = effectiveRule('www.reddit.com', s.deps.bundled, null, [{ host: 'www.reddit.com', dailyCap: 10_000, minSpacingSeconds: 0 }]);
+    const base = effectiveRule('www.reddit.com', s.deps.bundled, null, []);
+    expect(loose.dailyCap).toBe(base.dailyCap);
+    expect(loose.minSpacingSeconds).toBe(base.minSpacingSeconds);
+    expect(await route(s.deps, s.msg('rules.set', { rules: [] }), s.fromApp)).toMatchObject({ ok: true, result: { count: 0 } });
+    expect((await s.deps.store.read()).settings.rules).toEqual([]);
+  });
 });
 
 describe('router: actions', () => {

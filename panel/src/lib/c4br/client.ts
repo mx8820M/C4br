@@ -87,6 +87,16 @@ export class C4brClient {
     })
   }
 
+  /** Ask the user to allow several hostnames at once: one C4br window, one browser prompt (max 20). */
+  requestHosts(hosts: string[]): Promise<Reply<{ status: string; consentId?: string }>> {
+    return this.send('host.request', { hosts })
+  }
+
+  /** Hand the extension the user's own caps. It merges them strictest-wins: they only tighten. */
+  setRules(rules: Array<{ host: string; dailyCap?: number; minSpacingSeconds?: number }>): Promise<Reply<{ count: number }>> {
+    return this.send('rules.set', { rules })
+  }
+
   async hello(): Promise<Reply<Hello>> {
     const r = await this.send<Hello>('hello')
     if (r.ok) this.setSession(r.result?.session?.sessionId)

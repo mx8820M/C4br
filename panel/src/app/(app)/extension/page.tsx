@@ -4,6 +4,7 @@ import { Alert, Anchor, Badge, Button, Card, Code, Group, List, Stack, Text } fr
 import { IconPlugConnected, IconPuzzle, IconRefresh } from '@tabler/icons-react'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { useExtension } from '@/lib/c4br/useExtension'
+import { SavedSites } from '@/components/extension/SavedSites'
 
 const REPO = 'https://github.com/mx8820M/C4br'
 const CAP_LABEL: Record<string, string> = {
@@ -14,7 +15,7 @@ const CAP_LABEL: Record<string, string> = {
 
 /** The extension in this browser: installed? connected? what may it do? Needs no account. */
 export default function ExtensionPage() {
-  const { state, refresh, connect, connecting, message } = useExtension()
+  const { state, refresh, connect, connecting, message, client } = useExtension()
 
   return (
     <Stack maw={760}>
@@ -76,6 +77,10 @@ export default function ExtensionPage() {
             )}
           </Stack>
         </Card>
+      )}
+
+      {state.status === 'ready' && (
+        <SavedSites client={client.current} allowedHosts={state.hello.allowedHosts} sessionLive={!!state.hello.session} />
       )}
 
       <Text size="xs" c="dimmed">

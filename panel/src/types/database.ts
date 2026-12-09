@@ -58,6 +58,60 @@ export type Priority = { id: string; user_id: string; type: string; draft: strin
 /** CompeteR-2's post_seeds (saved post drafts), read only (RLS own rows). */
 export type PostSeed = { id: string; user_id: string; text: string; created_at: string }
 
+export type DestinationKind = 'community' | 'forum' | 'directory' | 'other'
+
+/** A curated place to post (migration 002). Admins edit it with the service role; users read active rows. */
+export type Destination = {
+  id: string
+  name: string
+  kind: DestinationKind
+  host: string
+  url: string | null
+  notes: string | null
+  rules_summary: string | null
+  tested_by: string | null
+  tested_at: string | null
+  active: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** One of the user's own outbound channels (RLS own rows). Caps are optional and only tighten. */
+export type OutboundChannel = {
+  id: string
+  user_id: string
+  destination_id: string | null
+  name: string
+  kind: DestinationKind
+  host: string
+  url: string | null
+  language: string | null
+  tone: string | null
+  notes: string | null
+  daily_cap: number | null
+  min_spacing_seconds: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** "Add this site" or "my post was removed here". Users file pending ones; admins decide. */
+export type Proposal = {
+  id: string
+  user_id: string
+  kind: 'add_site' | 'removed_post'
+  host: string
+  url: string | null
+  note: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  admin_note: string | null
+  decided_by: string | null
+  decided_at: string | null
+  created_at: string
+}
+
+/** A hostname the user saved, to restore after a reinstall (RLS own rows). */
+export type UserSite = { user_id: string; host: string; saved_at: string }
+
 /** Insert: columns with a database default become optional. (Type aliases, not interfaces: supabase-js needs them.) */
 type Table<Row, Required extends keyof Row> = {
   Row: Row
@@ -75,6 +129,10 @@ export type Database = {
       post_seeds: Table<PostSeed, 'user_id' | 'text'>
       ext_policy_entries: Table<PolicyEntry, 'host'>
       ext_policy_history: Table<PolicyHistory, 'host' | 'action' | 'reason' | 'changed_by'>
+      ext_destinations: Table<Destination, 'name' | 'host'>
+      ext_channels: Table<OutboundChannel, 'user_id' | 'name' | 'host'>
+      ext_proposals: Table<Proposal, 'user_id' | 'kind' | 'host'>
+      ext_user_sites: Table<UserSite, 'user_id' | 'host'>
     }
     Views: { [_ in never]: never }
     Functions: { [_ in never]: never }

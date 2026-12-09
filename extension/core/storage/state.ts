@@ -25,8 +25,10 @@ export interface PendingConsent {
   createdAt: number;
   /** session: requested capabilities. */
   capabilities?: string[];
-  /** host: the hostname pattern to allow. */
+  /** host: the hostname pattern to allow (the first one, when several were asked for). */
   host?: string;
+  /** host: every hostname pattern asked for in this one consent (1–MAX_HOSTS_PER_REQUEST). */
+  hosts?: string[];
   status: 'pending' | 'approved' | 'denied';
   sessionId?: string;
 }

@@ -48,7 +48,12 @@ export interface LivePolicy {
  * Build the public document. `version` comes from the append-only history, so it only ever
  * grows; the extension refuses a list older than the one it has.
  */
-export function buildLivePolicy(entries: readonly PolicyEntry[], version: number, now: Date): LivePolicy {
+export function buildLivePolicy(
+  entries: readonly PolicyEntry[],
+  version: number,
+  now: Date,
+  recommended: LivePolicy['recommended'] = [],
+): LivePolicy {
   const rules = [...entries]
     .sort((a, b) => a.host.localeCompare(b.host))
     .map((e) => {
@@ -60,5 +65,5 @@ export function buildLivePolicy(entries: readonly PolicyEntry[], version: number
       if (e.note) r.note = e.note.slice(0, 1000)
       return r
     })
-  return { version: Math.max(1, version), issuedAt: now.toISOString(), rules, recommended: [] }
+  return { version: Math.max(1, version), issuedAt: now.toISOString(), rules, recommended: [...recommended] }
 }
