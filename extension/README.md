@@ -10,6 +10,26 @@ npm run build     # .output/firefox-mv3 and .output/chrome-mv3 (not minified)
 npm run dev:firefox
 ```
 
+## Build from source (for add-on reviewers)
+
+The Firefox package is built from this folder, unminified, with no remote code. To reproduce it:
+
+1. **Node 22** (`engines` in `package.json`; tested with 22.23) and npm 10, on Linux, macOS or Windows (WSL).
+2. In this folder:
+   ```bash
+   npm ci
+   npm run build-for-amo
+   ```
+3. The package is `.output/c4br-extension-<version>-firefox.zip`; the unpacked files are in
+   `.output/firefox-mv3/`. The build is reproducible: it is byte-identical to the uploaded package,
+   wherever the folder is. Compare with `sha256sum .output/*-firefox.zip` against `SHA256SUMS` of the
+   GitHub release of that version.
+
+Every dependency is pinned in `package-lock.json`. Nothing is downloaded at runtime except the
+site policy, which is JSON data validated before use (`core/live-policy.ts`).
+
+## Layout
+
 | Path | What it is |
 |---|---|
 | `core/protocol/` | The wire contract (`c4br.v1`), capabilities, grades, deny codes. A leaf: imports nothing |

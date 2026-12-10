@@ -94,7 +94,16 @@ Load the build from the CI run's artifact (README → "Install for testing").
 | 6 | **Turn off (kill switch)**, then `/extension` → **Check again** | "C4br is turned off" | ☐ |
 | 7 | `accounts.google.com` → popup | "blocked (hard)", no Allow button | ☐ |
 
-### 3.3 Rollback
+### 3.3 An extension release
+
+| # | Check | Expected | ☐ |
+|---|---|---|---|
+| 1 | `version` in `extension/package.json` is new | AMO never accepts the same version twice | ☐ |
+| 2 | Tag `v<version>` on the merge commit, push the tag | **Extension release** is green; the release has both zips, the source archive and `SHA256SUMS` | ☐ |
+| 3 | Actions → **AMO sign (unlisted)** | green; the signed `.xpi` installs and survives a Firefox restart | ☐ |
+| 4 | §3.2 on the signed build | as listed there | ☐ |
+
+### 3.4 Rollback
 
 Every image is also pushed as `l1toshareip/c4br:sha-<7 chars>` (the merge commit). To go back,
 point the service at the previous one in `docker-compose.yml` (`image: l1toshareip/c4br:sha-…`,

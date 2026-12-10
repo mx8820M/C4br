@@ -23,6 +23,20 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run zip
+      - name: Mozilla's add-on linter (what AMO runs on upload)
+        run: npx --yes web-ext@8.10.0 lint --source-dir .output/firefox-mv3 --warnings-as-errors
+      - name: Store builds carry no development access
+        run: |
+          if grep -rlE 'localhost|c4br-e2e' .output/firefox-mv3/manifest.json .output/chrome-mv3/manifest.json; then
+            echo "::error::A store build's manifest grants development hosts"; exit 1
+          fi
+      - name: The Firefox build is reproducible
+        run: |
+          sha256sum .output/*-firefox.zip > /tmp/first
+          d="$(mktemp -d)" && unzip -q .output/*-sources.zip -d "$d" && cd "$d" && npm ci --silent && npm run build-for-amo --silent
+          a="$(cut -d' ' -f1 /tmp/first)"; b="$(sha256sum "$d"/.output/*-firefox.zip | cut -d' ' -f1)"
+          [ "$a" = "$b" ] || { echo "::error::Rebuilding from the source archive gave a different Firefox package"; exit 1; }
+          echo "Reproducible: $a"
       - uses: actions/upload-artifact@v4
         with:
           name: c4br-extension-${{ github.sha }}

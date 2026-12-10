@@ -12,9 +12,8 @@ import { CAPABILITIES, type Capability } from '../core/protocol';
 import { matchHost, parseHost, toOriginPattern } from '../core/policy/hostname';
 import { effectiveRule } from '../core/policy/site-policy';
 import { allowHost, removeHost } from '../core/hosts';
+import { GATEWAY_SCRIPT_ID, createGatewaySync } from '../core/gateway-sync';
 import { LIVE_POLICY_ALARM, LIVE_POLICY_INTERVAL_MS, refreshLivePolicy, type LivePolicyDeps } from '../core/live-policy';
-
-export const GATEWAY_SCRIPT_ID = 'c4br-gateway';
 
 export default defineBackground(() => {
   const registry = import.meta.env.DEV ? DEV_REGISTRY : PROD_REGISTRY;
@@ -94,19 +93,18 @@ export default defineBackground(() => {
     }
   }
 
-  /** Keep the gateway registered on exactly the app origins the browser has granted. */
-  async function syncGateway() {
-    const origins = registry.flatMap((a) => a.origins).map(originPermission);
-    const granted: string[] = [];
-    for (const o of origins) if (await browser.permissions.contains({ origins: [o] })) granted.push(o);
-    const existing = await browser.scripting.getRegisteredContentScripts({ ids: [GATEWAY_SCRIPT_ID] });
-    if (existing.length) await browser.scripting.unregisterContentScripts({ ids: [GATEWAY_SCRIPT_ID] });
-    if (granted.length) {
-      await browser.scripting.registerContentScripts([
-        { id: GATEWAY_SCRIPT_ID, matches: granted, js: ['content-scripts/gateway.js'], runAt: 'document_start', persistAcrossSessions: true },
-      ]);
-    }
-  }
+  /** Keep the gateway registered on exactly the app origins the browser has granted (queued, #22). */
+  const syncGateway = createGatewaySync(
+    {
+      hasPermission: (o) => browser.permissions.contains({ origins: [o] }),
+      isRegistered: async (id) => (await browser.scripting.getRegisteredContentScripts({ ids: [id] })).length > 0,
+      unregister: (id) => browser.scripting.unregisterContentScripts({ ids: [id] }),
+      register: (id, matches) =>
+        browser.scripting.registerContentScripts([{ id, matches, js: ['content-scripts/gateway.js'], runAt: 'document_start', persistAcrossSessions: true }]),
+    },
+    () => registry.flatMap((a) => a.origins).map(originPermission),
+    (e) => console.warn('[C4br] gateway sync failed', e),
+  );
 
   const hostDeps = { now: () => Date.now(), store, hasPermission: (o: string) => browser.permissions.contains({ origins: [o] }) };
 

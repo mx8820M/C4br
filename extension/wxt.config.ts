@@ -1,4 +1,19 @@
 import { defineConfig } from 'wxt';
+import { fileURLToPath } from 'node:url';
+
+/** This folder. Rollup writes module paths into comments of the unminified build. */
+const ROOT = fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '');
+
+/**
+ * Reproducible builds (docs/PUBLISHING.md): replace this folder's absolute path in the output,
+ * so a reviewer who rebuilds from the source zip anywhere gets byte-identical files.
+ */
+const stripRoot = () => ({
+  name: 'c4br-strip-root',
+  renderChunk(code: string) {
+    return code.includes(ROOT) ? { code: code.split(ROOT).join('.'), map: null } : null;
+  },
+});
 
 /**
  * C4br manifest. No `host_permissions` at all: every site is requested one hostname
@@ -7,7 +22,7 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   manifestVersion: 3,
   // Reviewers must be able to read the Firefox build (docs/PUBLISHING.md).
-  vite: () => ({ build: { minify: false } }),
+  vite: () => ({ build: { minify: false }, plugins: [stripRoot()] }),
   manifest: ({ browser, mode }) => ({
     name: 'C4br',
     description:

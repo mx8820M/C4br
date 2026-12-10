@@ -18,7 +18,7 @@ CompeteR, only on the hostnames you allowed in your browser, and keeps a log of 
 | **Your settings, allowed hostnames, limits and audit log** | always | **stays in your browser** (`browser.storage`) | to enforce your rules and show you what happened |
 | **Page content of a page you chose**: the text of a thread, a community's rules, the fields and character limits of a form | only when you start an action such as "Open and prefill" on an allowed hostname | to your signed-in CompeteR account at `ext.competer.xyz`, in the tab where you started it | to draft text that fits that place, and to fill it in |
 | **The hostnames you allowed**, only if you click **Save my sites** on `ext.competer.xyz/extension` | when you click it | your CompeteR account | so you can allow them again after a reinstall or in another browser; **Forget** deletes them |
-| **The post or thread you draft from**, when you click **Draft with AI** in the panel | on that click | to **the AI provider you chose in CompeteR** (Anthropic, OpenAI or DeepSeek), with **your own API key**, from the panel's server | to write the draft; the panel keeps the source text with the item until you delete it |
+| **The post or thread you draft from**, when you click **Draft with AI** in the panel | on that click | to **the AI provider you chose in CompeteR** (Anthropic, OpenAI or DeepSeek), with **your own API key**, from the panel's server | to write the draft. Your own post stays with the item until you delete it; a thread's text is deleted after 30 days (below) |
 | **The text it filled in, and the result** | on each action | your CompeteR account (outbound actions, activity) | so you can see and review what was placed where |
 
 The extension **never**:
@@ -31,8 +31,12 @@ The extension **never**:
 ## Other people's data
 
 Pages you act on can contain other people's names and words (for example the authors of a thread).
-We send only what the feature needs to draft your text, and we keep it ⟨30 days⟩, the same limit
+We send only what the feature needs to draft your text. A thread you paste or let C4br read for
+"Answer a thread" is kept with that item for **30 days**, so you can redraft the answer, and then
+deleted automatically (every hour, the panel clears thread text older than 30 days), the same limit
 CompeteR uses for matched messages. After that, only the text you wrote and its destination remain.
+A community's rules and a box's character limit are shown to you while you fill it in and are not
+stored.
 
 ## Your choices
 
