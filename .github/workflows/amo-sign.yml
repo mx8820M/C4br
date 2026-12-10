@@ -1,0 +1,61 @@
+name: AMO sign (unlisted)
+
+# Signs the Firefox package on addons.mozilla.org for testers, WITHOUT listing it ("unlisted").
+# A signed .xpi installs permanently in any Firefox 140+, instead of a temporary add-on that
+# disappears when Firefox closes. The source archive goes with it, for the review.
+#
+# Needs two repository secrets, from addons.mozilla.org → Developer Hub → Tools → Manage API
+# Keys: AMO_JWT_ISSUER and AMO_JWT_SECRET. Run it from Actions → "AMO sign (unlisted)" → Run
+# workflow. Each run needs a new version number (AMO never accepts the same version twice).
+#
+# The public listing is submitted once by hand in the Developer Hub (licence, categories,
+# privacy policy, reviewer notes): docs/PUBLISHING.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - name: The AMO API key is set
+        working-directory: .
+        env:
+          ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          missing=""
+          [ -n "$ISSUER" ] || missing="$missing AMO_JWT_ISSUER"
+          [ -n "$SECRET" ] || missing="$missing AMO_JWT_SECRET"
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing (addons.mozilla.org → Developer Hub → Tools → Manage API Keys)"; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: extension/.nvmrc
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build-for-amo
+      - name: Sign (unlisted)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          npx --yes web-ext@8.10.0 sign --channel unlisted \
+            --source-dir .output/firefox-mv3 \
+            --upload-source-code .output/*-sources.zip \
+            --artifacts-dir web-ext-artifacts \
+            --approval-timeout 900000
+          ls -la web-ext-artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c4br-signed-xpi-${{ github.sha }}
+          path: extension/web-ext-artifacts/*.xpi
+          if-no-files-found: error

@@ -179,9 +179,14 @@ real pages with **Copy page as test fixture** to turn them into tests.
 
 | ID | Case | Pri | Steps | Expected | Automated |
 |---|---|---|---|---|---|
-| I-1 | Store builds clean | P0 | Search the Chrome and Firefox builds | no `localhost`, no `c4br-e2e` | *Manual* grep (see `extension/e2e/README.md`) |
-| I-2 | Mozilla's linter | P0 | `npx web-ext lint --source-dir .output/firefox-mv3` | 0 errors, 0 warnings | *Manual* |
+| I-1 | Store builds clean | P0 | Search the Chrome and Firefox manifests | no `localhost`, no `c4br-e2e` | CI |
+| I-2 | Mozilla's linter | P0 | `npx web-ext lint --source-dir .output/firefox-mv3` | 0 errors, 0 warnings | CI (`--warnings-as-errors`) |
 | I-3 | Readable code | P1 | Open the Firefox build's JS | not minified | `wxt.config.ts` (`minify: false`) |
 | I-4 | Data declaration | P0 | Firefox manifest | `data_collection_permissions`: required `none`, optional `websiteContent`; `strict_min_version` 140 | manifest review |
 | I-5 | Artifacts | P2 | CI run on main | `c4br-extension-<sha>` artifact with both zips | CI |
+| I-7 | Reproducible | P0 | Unpack the source archive anywhere, `npm ci && npm run build-for-amo` | the same Firefox zip, byte for byte | CI |
+| I-8 | Release | P1 | Tag `v<version>` | a GitHub release with both packages, the source archive and `SHA256SUMS`; a tag that doesn't match the version fails | `release.yml` |
+| I-9 | Signed for testers | P0 | Actions → AMO sign (unlisted) | a signed `.xpi` artifact that stays installed in Firefox 140+ | *Manual* (needs the AMO key) |
+| I-10 | Gateway sync | P1 | Load the extension, click Connect at once | no "Duplicate script ID" error on the card (#22) | `tests/gateway-sync.test.ts` |
+| I-11 | Thread text retention | P1 | An "Answer a thread" item older than 30 days | its thread text is cleared within the hour; the answer stays | `src/lib/retention/index.test.ts` (cutoff; the sweep *Manual*) |
 | I-6 | Panel image | P0 | Panel image run | missing values named in its first step; otherwise `l1toshareip/c4br` pushed | CI |
