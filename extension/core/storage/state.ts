@@ -12,6 +12,7 @@ import { LivePolicySchema, UserRuleSchema, type LivePolicy } from '../policy/sit
 import type { Session, UserSettings } from '../policy/evaluate';
 import type { AuditEntry } from '../audit';
 import { isValidPattern } from '../policy/hostname';
+import { ReadySchema, type ReadyState } from '../ready';
 
 export const SCHEMA_VERSION = 1;
 export const STATE_KEY = 'c4br.state';
@@ -44,6 +45,8 @@ export interface State {
   liveFetchedAt: number | null;
   /** Live values ignored because they tried to loosen the bundled ceiling. */
   liveIgnored: number;
+  /** "Ready to post" from the panel (core/ready.ts); null when unknown or signed out. */
+  ready: ReadyState | null;
 }
 
 export const defaultState = (): State => ({
@@ -56,6 +59,7 @@ export const defaultState = (): State => ({
   live: null,
   liveFetchedAt: null,
   liveIgnored: 0,
+  ready: null,
 });
 
 const SettingsSchema = z.object({
@@ -71,6 +75,8 @@ const SessionSchema = z.object({
   expiresAt: z.number(),
   capabilities: z.array(z.enum(CAPABILITIES)),
 });
+
+const ReadyStateSchema = ReadySchema.extend({ fetchedAt: z.number() });
 
 /** One function per version step: MIGRATIONS[n] turns a v(n) document into v(n+1). */
 const MIGRATIONS: Record<number, (doc: Record<string, unknown>) => Record<string, unknown>> = {};
@@ -105,6 +111,8 @@ export function loadState(raw: unknown): State {
     live: live.success ? live.data : null,
     liveFetchedAt: typeof doc.liveFetchedAt === 'number' ? doc.liveFetchedAt : null,
     liveIgnored: typeof doc.liveIgnored === 'number' ? doc.liveIgnored : 0,
+    // Added in 0.1.1 without a schema bump: absent or invalid simply means "nothing known".
+    ready: ReadyStateSchema.safeParse(doc.ready).success ? (doc.ready as ReadyState) : null,
   };
 }
 

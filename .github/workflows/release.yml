@@ -39,20 +39,25 @@ jobs:
         run: |
           npx wxt zip -b firefox --mv3
           npx wxt zip -b chrome
+          # Fixed names too, so docs/INSTALL.md can link releases/latest/download/<name>.
+          cp .output/*-chrome.zip .output/c4br-chrome.zip
+          cp .output/*-firefox.zip .output/c4br-firefox.zip
           cd .output && sha256sum *-firefox.zip *-chrome.zip *-sources.zip > SHA256SUMS && cat SHA256SUMS
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          pre=""; case "$v" in 0.*) pre="--prerelease";; esac
+          # Not a prerelease, even for 0.x: releases/latest/download/... only follows full releases.
           cat > notes.md <<NOTES
           C4br extension $v.
 
-          - **Firefox:** \`c4br-extension-$v-firefox.zip\` (or the signed \`.xpi\` from the "AMO sign" run, once there is one).
-          - **Chrome, Edge, Brave:** unzip \`c4br-extension-$v-chrome.zip\` and load the folder unpacked (README → "Install for testing").
+          How to install: [docs/INSTALL.md](https://github.com/mx8820M/C4br/blob/main/docs/INSTALL.md).
+
+          - **Firefox:** \`c4br-firefox.xpi\`, signed by Mozilla, appears here once the "AMO sign" run for $v has finished.
+          - **Chrome, Edge, Brave:** unzip \`c4br-chrome.zip\` and load the folder unpacked.
           - **Source:** \`c4br-extension-$v-sources.zip\` rebuilds the Firefox package byte for byte (\`npm ci && npm run build-for-amo\`).
           - **Checksums:** \`SHA256SUMS\`.
           NOTES
-          gh release create "$GITHUB_REF_NAME" $pre --title "C4br $v" --notes-file notes.md \
+          gh release create "$GITHUB_REF_NAME" --title "C4br $v" --notes-file notes.md \
             .output/*-firefox.zip .output/*-chrome.zip .output/*-sources.zip .output/SHA256SUMS

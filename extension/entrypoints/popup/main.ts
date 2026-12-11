@@ -1,11 +1,13 @@
 /**
  * The popup: status and kill switch, this tab (allow it, diagnose it), connected apps,
- * allowed sites, and the activity view. Everything here is local; it never talks to a server.
+ * allowed sites, "Ready to post", and the activity view. The popup itself never talks to a server:
+ * the background fetches "Ready to post" from the CompeteR panel only (core/ready.ts).
  */
 import { browser } from 'wxt/browser';
 import type { AuditEntry } from '../../core/audit';
 import type { AppEntry, Session, UserSettings } from '../../core/policy/evaluate';
 import type { EffectiveRule } from '../../core/policy/site-policy';
+import type { ReadyState } from '../../core/ready';
 import { originPermission } from '../../core/app/registry';
 import { toOriginPattern } from '../../core/policy/hostname';
 
@@ -122,6 +124,35 @@ async function renderThisTab(): Promise<HTMLElement> {
   return box;
 }
 
+/** "Ready to post": approved items waiting in the panel. Each opens there; that page fills the form. */
+function renderReady(): HTMLElement {
+  const box = el('section');
+  box.append(el('h2', 'Ready to post'));
+  const body = el('div');
+  body.append(el('p', 'Checking CompeteR…', 'muted'));
+  box.append(body);
+  void send<{ ready: ReadyState | null; panel: string }>({ type: 'c4br.ready.get' }).then(({ ready, panel }) => {
+    body.replaceChildren();
+    if (!ready) {
+      body.append(el('p', `Connect the CompeteR panel and sign in at ${new URL(panel).host} to see approved items here.`, 'muted'));
+      return;
+    }
+    if (!ready.count) {
+      body.append(el('p', 'Nothing approved and waiting. Approve an item in CompeteR, on any device.', 'muted'));
+      return;
+    }
+    for (const item of ready.items) {
+      const open = el('button', 'Open');
+      open.onclick = () => void send({ type: 'c4br.ready.open', id: item.id }).then(() => window.close());
+      const label = el('span', item.title);
+      label.title = item.host;
+      body.append(row(label, open));
+    }
+    if (ready.count > ready.items.length) body.append(el('p', `and ${ready.count - ready.items.length} more in CompeteR.`, 'muted'));
+  }, () => body.replaceChildren(el('p', 'Could not check CompeteR.', 'muted')));
+  return box;
+}
+
 async function render() {
   const v = await send<View>({ type: 'c4br.state.get' });
   app.replaceChildren();
@@ -133,6 +164,7 @@ async function render() {
   };
   app.append(row(el('h1', v.settings.enabled ? 'C4br is on' : 'C4br is off'), toggle));
 
+  app.append(renderReady());
   app.append(await renderThisTab());
 
   app.append(el('h2', 'Sites you allowed'));

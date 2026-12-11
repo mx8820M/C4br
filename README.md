@@ -7,8 +7,8 @@ in CompeteR, **only on the hostnames you allowed**, and shows you everything it 
 limits and an audit trail are enforced in one auditable place, and the code is public, so the claims
 can be checked rather than believed.
 
-> **Status:** release 1 in progress. The extension works in Chrome and Firefox (loaded by hand for
-> testing) and the panel runs at `ext.competer.xyz`; not on the browser stores yet. The plan:
+> **Install:** [docs/INSTALL.md](docs/INSTALL.md), one page with both download links. C4br is under
+> review on the Firefox and Chrome stores; the panel runs at `ext.competer.xyz`. The plan:
 > [docs/PLAN.md](docs/PLAN.md).
 
 This repository holds two parts:
@@ -47,6 +47,9 @@ adds checks.
 ---
 
 ## Install for testing
+
+**Users:** follow [docs/INSTALL.md](docs/INSTALL.md). This section is for testers who want a
+development build.
 
 The extension isn't on the stores yet, so testers load it by hand. **Don't use GitHub's "Download
 ZIP" of this repository**: that is the source code, and the browser answers "Manifest file is

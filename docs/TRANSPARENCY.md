@@ -10,8 +10,8 @@ declarations; a change to one is a change to all.
 |---|---|---|---|
 | `storage` | at install, silently | keeps your settings, allowed sites, limits and audit log in your browser | reach anything outside the extension |
 | `scripting` | at install, silently | puts the gateway on CompeteR's pages you connected, and the agent on a page only after an action you started was allowed | run on a site you haven't allowed: the browser enforces host permissions |
-| `tabs` | at install, silently | reads the address of the tab an action targets, so the hostname can be checked; opens a page for "Open and prefill" | read page content |
-| `alarms` | at install, silently | refreshes the site policy every 48 hours | anything else |
+| `tabs` | at install, silently | reads the address of the tab an action targets, so the hostname can be checked; opens a page for "Open and prefill" and an item from "Ready to post" | read page content |
+| `alarms` | at install, silently | refreshes the site policy every 48 hours, and "Ready to post" every 15 minutes | anything else |
 | Each hostname (`optional_host_permissions`) | **one site at a time, by the browser's own prompt**, when you click Allow | lets C4br read and fill boxes on that site | touch any other site; you can revoke each one in the browser |
 | Firefox: `websiteContent` (optional data collection) | **when a feature first needs it**, by Firefox's own prompt | sends a page's text (a thread, a community's rules, a box's limit) to your CompeteR account | anything when you decline: features that don't send page text keep working |
 
@@ -27,6 +27,7 @@ declarations; a change to one is a change to all.
 | Your allowed hostnames | only when you click **Save my sites** | your CompeteR account |
 | Your post or a thread, for **Draft with AI** | on that click, from the panel's server | the AI provider **you** chose in CompeteR, with **your** API key |
 | The live site policy | **downloaded**, never uploaded | from `ext.competer.xyz/api/public/site-policy`; public JSON, no cookies sent |
+| "Ready to post": how many approved items wait, each with an id, a short title and a hostname | **downloaded**, never uploaded: every 15 minutes and when you open the popup, only after you connected the panel | from `ext.competer.xyz/api/ext/ready`, your own account. The browser attaches your CompeteR login cookie to this one request; C4br never reads it. Shown on the toolbar badge and in the popup, kept in `browser.storage`, cleared when you sign out |
 
 **Never:** your browsing history, cookies, passwords, pages of sites you didn't allow, or anything
 for advertising. No analytics, no telemetry.

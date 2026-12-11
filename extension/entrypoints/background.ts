@@ -14,6 +14,7 @@ import { effectiveRule } from '../core/policy/site-policy';
 import { allowHost, removeHost } from '../core/hosts';
 import { GATEWAY_SCRIPT_ID, createGatewaySync } from '../core/gateway-sync';
 import { LIVE_POLICY_ALARM, LIVE_POLICY_INTERVAL_MS, refreshLivePolicy, type LivePolicyDeps } from '../core/live-policy';
+import { READY_ALARM, READY_INTERVAL_MINUTES, refreshReady, type ReadyDeps } from '../core/ready';
 
 export default defineBackground(() => {
   const registry = import.meta.env.DEV ? DEV_REGISTRY : PROD_REGISTRY;
@@ -155,13 +156,41 @@ export default defineBackground(() => {
   };
   const refreshLive = (force = false) => refreshLivePolicy(liveDeps, { force }).catch(() => undefined);
 
+  /**
+   * "Ready to post" (core/ready.ts): the badge and the popup's list, from the same panel only.
+   * This request carries the login cookie (the live policy above deliberately does not).
+   */
+  const readyDeps: ReadyDeps = {
+    now: () => Date.now(),
+    store,
+    origin: POLICY_ORIGIN,
+    hasPermission: (o) => browser.permissions.contains({ origins: [o] }),
+    async fetchJson(url) {
+      const res = await fetch(url, { credentials: 'include', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000) });
+      const text = await res.text();
+      if (text.length > 100_000) throw new Error('answer too large');
+      let body: unknown = null;
+      try { body = JSON.parse(text); } catch { body = null; }
+      return { status: res.status, body };
+    },
+    setBadge: async (text) => {
+      await browser.action.setBadgeBackgroundColor({ color: '#0b7285' });
+      await browser.action.setBadgeText({ text });
+    },
+  };
+  const refreshReadyNow = () => refreshReady(readyDeps).catch(() => undefined);
+
   browser.alarms.create(LIVE_POLICY_ALARM, { periodInMinutes: LIVE_POLICY_INTERVAL_MS / 60_000 });
-  browser.alarms.onAlarm.addListener((a) => { if (a.name === LIVE_POLICY_ALARM) void refreshLive(); });
-  browser.runtime.onInstalled.addListener(() => { void syncGateway(); void refreshLive(); });
-  browser.runtime.onStartup.addListener(() => { void syncGateway(); void refreshLive(); });
+  browser.alarms.create(READY_ALARM, { periodInMinutes: READY_INTERVAL_MINUTES });
+  browser.alarms.onAlarm.addListener((a) => {
+    if (a.name === LIVE_POLICY_ALARM) void refreshLive();
+    if (a.name === READY_ALARM) void refreshReadyNow();
+  });
+  browser.runtime.onInstalled.addListener(() => { void syncGateway(); void refreshLive(); void refreshReadyNow(); });
+  browser.runtime.onStartup.addListener(() => { void syncGateway(); void refreshLive(); void refreshReadyNow(); });
   // Connecting the panel grants its origin: fetch the list right away.
-  browser.permissions.onAdded.addListener(() => { void syncGateway(); void refreshLive(true); });
-  browser.permissions.onRemoved.addListener(() => void syncGateway());
+  browser.permissions.onAdded.addListener(() => { void syncGateway(); void refreshLive(true); void refreshReadyNow(); });
+  browser.permissions.onRemoved.addListener(() => { void syncGateway(); void refreshReadyNow(); });
 
   browser.runtime.onMessage.addListener((msg: unknown, sender) => {
     const m = msg as { type?: string; data?: unknown; consentId?: string; approve?: boolean; capabilities?: unknown; granted?: boolean };
@@ -193,6 +222,13 @@ export default defineBackground(() => {
       return store.update((s) => ({ state: { ...s, settings: { ...s.settings, enabled: (m as { enabled?: boolean }).enabled === true } }, result: true }));
     }
     if (m?.type === 'c4br.gateway.sync') return syncGateway().then(() => true);
+    // The popup asks on open; it gets the fresh list (or the cleared one) back.
+    if (m?.type === 'c4br.ready.get') return refreshReadyNow().then(() => store.read()).then((s) => ({ ready: s.ready, panel: POLICY_ORIGIN }));
+    if (m?.type === 'c4br.ready.open' && typeof (m as { id?: unknown }).id === 'string') {
+      const id = (m as { id: string }).id;
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return Promise.resolve(false);
+      return browser.tabs.create({ url: `${POLICY_ORIGIN}/actions/${id}`, active: true }).then(() => true);
+    }
     if (m?.type === 'c4br.diagnose') return diagnose();
     if (m?.type === 'c4br.tab.info') return tabInfo();
     if (m?.type === 'c4br.host.allow') return allowHost(hostDeps, (m as { host?: unknown }).host);
