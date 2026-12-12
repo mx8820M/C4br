@@ -4,7 +4,7 @@ import { decideConsent, route, type RouterDeps } from '../core/router';
 import { Store, memoryKV } from '../core/storage/store';
 import { BundledPolicySchema } from '../core/policy/site-policy';
 import { PROD_REGISTRY } from '../core/app/registry';
-import { CHANNEL } from '../core/protocol';
+import { CHANNEL, MAX_FILLS } from '../core/protocol';
 
 const ORIGIN = 'https://ext.competer.xyz';
 const APP_TAB = 7;
@@ -174,8 +174,14 @@ describe('router: actions', () => {
     expect(r.ok).toBe(true);
     expect(s.executed).toEqual(['page.fill']);
     expect(Object.values((await s.deps.store.read()).limits.counts)).toEqual([1]);
-    const five = Array.from({ length: 5 }, (_, i) => ({ fieldKey: `fk_${i}`, text: 'x' }));
-    expect(await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fills: five }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_ENVELOPE' });
+    const boxes = (n: number) => Array.from({ length: n }, (_, i) => ({ fieldKey: `fk_${i}`, text: 'x' }));
+    expect(await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fills: boxes(MAX_FILLS + 1) }, { sessionId }), s.fromApp)).toMatchObject({ ok: false, code: 'BAD_ENVELOPE' });
+  });
+  it(`up to ${MAX_FILLS} boxes of one item fill as one action`, async () => {
+    const { s, sessionId } = await ready();
+    const all = Array.from({ length: MAX_FILLS }, (_, i) => ({ fieldKey: `fk_${i}`, text: 'x' }));
+    expect((await route(s.deps, s.msg('page.fill', { tabId: TARGET_TAB, fills: all }, { sessionId }), s.fromApp)).ok).toBe(true);
+    expect(Object.values((await s.deps.store.read()).limits.counts)).toEqual([1]);
   });
   it('spacing stops a second fill right away, and the refusal is logged without executing', async () => {
     const { s, sessionId } = await ready();

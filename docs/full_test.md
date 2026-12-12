@@ -189,4 +189,6 @@ real pages with **Copy page as test fixture** to turn them into tests.
 | I-9 | Signed for testers | P0 | Actions → AMO sign (unlisted) | a signed `.xpi` artifact that stays installed in Firefox 140+ | *Manual* (needs the AMO key) |
 | I-10 | Gateway sync | P1 | Load the extension, click Connect at once | no "Duplicate script ID" error on the card (#22) | `tests/gateway-sync.test.ts` |
 | I-11 | Thread text retention | P1 | An "Answer a thread" item older than 30 days | its thread text is cleared within the hour; the answer stays | `src/lib/retention/index.test.ts` (cutoff; the sweep *Manual*) |
+| I-12 | Ready to post: badge and popup | P1 | Connect the panel, approve an item (any device), open the popup | badge shows the count; the popup lists it, **Open** shows it in the panel; after Open and prefill the badge drops; signed out, the badge is empty. **Firefox and Chrome both** (the cookie must reach `/api/ext/ready`) | `tests/ready.test.ts`, `src/lib/actions/ready.test.ts` (cookie path *Manual*) |
+| I-13 | Up to 10 boxes per fill | P2 | `page.fill` with 10 `fills`, then 11 | 10 fill as one action (one count against the cap); 11 is refused | `tests/router.test.ts` |
 | I-6 | Panel image | P0 | Panel image run | missing values named in its first step; otherwise `l1toshareip/c4br` pushed | CI |

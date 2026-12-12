@@ -47,6 +47,36 @@ jobs:
           # WXT writes to .output/, a hidden directory; upload-artifact skips those by default.
           include-hidden-files: true
 
+  store-impact:
+    # Tells every PR whether it changes the shipped extension (CLAUDE.md, "Store impact").
+    # A change there means the next extension release goes through AMO and Chrome review again.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Does this change the shipped extension?
+        run: |
+          base="origin/${GITHUB_BASE_REF:-main}"
+          git fetch -q origin "${GITHUB_BASE_REF:-main}"
+          bundled='^extension/(core/|entrypoints/|public/|site-policy\.json$|wxt\.config\.ts$|package\.json$|package-lock\.json$)'
+          changed="$(git diff --name-only "$base"...HEAD | grep -E "$bundled" || true)"
+          now="$(node -p "require('./extension/package.json').version")"
+          was="$(git show "$base":extension/package.json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).version))")"
+          {
+            echo "## Store impact"
+            if [ -n "$changed" ]; then
+              echo "**This changes the shipped extension.** The next extension release needs a store review (AMO, Chrome)."
+              echo; echo '```'; echo "$changed"; echo '```'
+            else
+              echo "None: nothing the stores review changes here (panel, docs, tests, CI only)."
+            fi
+            echo; echo "Extension version: $was on ${GITHUB_BASE_REF:-main} → $now here."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$changed" ] && echo "::notice title=Store impact::This PR changes the shipped extension; the next release needs a store review."
+          lower="$(node -e "const [a,b]=process.argv.slice(1).map(v=>v.split('.').map(Number));for(let i=0;i<3;i++){if(a[i]!==b[i]){console.log(a[i]<b[i]?'yes':'no');process.exit()}}console.log('no')" "$now" "$was")"
+          if [ "$lower" = yes ]; then echo "::error::extension/package.json version $now is lower than $was on main"; exit 1; fi
+
   panel:
     runs-on: ubuntu-latest
     steps:

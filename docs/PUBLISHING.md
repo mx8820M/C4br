@@ -1,8 +1,35 @@
 # Publishing
 
-Open source first, then Firefox (addons.mozilla.org, "AMO") with R1, then the Chrome Web Store with
-R3. Being open source and listed in both stores is part of the trust story: the claims in the README
+Open source first, then Firefox (addons.mozilla.org, "AMO") and the Chrome Web Store, both with the
+G0/G1 release (0.1.x). G2 (approved send, #9) follows as 0.2, on Firefox first. Being open source and listed in both stores is part of the trust story: the claims in the README
 can be checked in the code, and two store reviews have looked at them.
+
+## What needs a store review, and what never does
+
+The stores review only the package built from `extension/` and its source archive. The panel
+ships as a Docker image and never goes to a store.
+
+| Needs a new store review (a new extension version) | Never needs one |
+|---|---|
+| The app registry (`extension/core/app/registry.ts`): apps, origins, capabilities, pinned keys | Anything in `panel/`: pages, inputs, destinations, drafting, approval flows, the Mini App |
+| Adapters (`extension/core/adapters/`) | The **live** site policy (admin → Site policy): it can only tighten the bundled ceiling |
+| The bundled ceiling (`extension/site-policy.json`) | Database migrations (`supabase/`), deploy files, docs |
+| Protocol, router, policy engine, storage (`extension/core/`) | Tests and e2e fixtures under `extension/` |
+| Popup, consent window, background, content scripts (`extension/entrypoints/`) | |
+| The manifest (`extension/wxt.config.ts`), icons (`extension/public/`), dependencies | |
+
+CI's **store-impact** job says on every pull request which side it is on.
+
+**Keeping reviews short:**
+- **Small, focused diffs:** one feature per extension release, explained in the reviewer notes.
+- **No new manifest permissions.** A new permission means a longer review and, for existing users,
+  a new browser prompt before the update installs.
+- **No remote code, no minifying:** only JSON data is fetched; reviewers read the real code.
+- **Put the ceiling in early:** the live policy can only tighten, so whatever a site may *ever* do
+  must be in the ceiling of a reviewed release. The live list can then hold it back per site and
+  release it later without a review.
+- There is no fast lane on either store: a small diff without new permissions is what makes an
+  update quick.
 
 ## P0: open-source readiness (before any listing)
 
@@ -42,13 +69,16 @@ can be checked in the code, and two store reviews have looked at them.
 2. **API key:** Developer Hub → Tools → Manage API Keys → generate. Add them as **repository
    secrets** in C4br: `AMO_JWT_ISSUER` (the "JWT issuer") and `AMO_JWT_SECRET`. They only sign
    add-ons; they never reach the extension or the panel.
-3. **Signed build for testers (unlisted):** Actions → *AMO sign (unlisted)* → Run workflow. It runs
+3. **A release:** bump the version, merge, then tag it (`git tag v0.1.1 && git push origin v0.1.1`).
+   *Extension release* publishes the packages, the source archive and `SHA256SUMS` on GitHub, plus
+   `c4br-chrome.zip` under a fixed name for [INSTALL.md](INSTALL.md).
+4. **Signed build for testers (unlisted):** Actions → *AMO sign (unlisted)* → Run workflow. It runs
    the tests, builds, uploads the package and its source archive, waits for the automatic signing
-   (up to 15 minutes) and attaches the signed `.xpi` as the run's artifact. Testers open the
-   `.xpi` in Firefox and it stays installed. Each run needs a **new version number** in
-   `extension/package.json`: AMO never accepts the same version twice.
-4. **A release:** bump the version, merge, then tag it (`git tag v0.1.1 && git push origin v0.1.1`).
-   *Extension release* publishes the packages, the source archive and `SHA256SUMS` on GitHub.
+   (up to 15 minutes), keeps the signed `.xpi` as the run's artifact and attaches it to the
+   release as `c4br-firefox.xpi`. Users install it from [INSTALL.md](INSTALL.md) and it stays
+   installed. Each run needs a **new version number**: AMO never accepts the same version twice.
+   **So the listed submission is the next number:** 0.1.1 unlisted for testers now, then bump to
+   0.1.2 (same code), release it, and submit 0.1.2 as listed (step 6).
 5. **Before listing:** PRIVACY.md finalized and live at `competer.xyz/privacy`; a test account and
    a short video (below).
 6. **The listed submission, by hand, once:** Developer Hub → *Submit a New Add-on* → *On this site*
@@ -99,21 +129,59 @@ in this repository.
 >    Approve → Open and prefill. C4br asks for www.reddit.com (Firefox's prompt) and for the
 >    optional data permission (Firefox's prompt), opens the submit page and fills title and text.
 > 4. Activity shows each step; the popup shows the full log.
+> 5. Ready to post: approve another item and leave it. Within 15 minutes, or when the popup opens,
+>    the toolbar badge shows 1 and the popup lists it; Open shows it in the panel. This is a GET
+>    to `https://ext.competer.xyz/api/ext/ready` (`extension/core/ready.ts`) with the user's own
+>    login cookie, made only after the user connected that origin. Nothing is uploaded: it
+>    receives a count, ids, short titles and hostnames, validated with zod.
 >
 > Test account: ⟨email⟩ / ⟨password⟩. Video: ⟨link⟩.
 >
 > Data: only on the user's click, from allowed sites, to the user's own account at
-> ext.competer.xyz (docs/TRANSPARENCY.md). No analytics, no remote code; the only download is the
-> JSON site policy.
+> ext.competer.xyz (docs/TRANSPARENCY.md). No analytics, no remote code; the only downloads are
+> the JSON site policy and the "Ready to post" list from the same origin.
 
-## P2: Chrome Web Store, R3
+## P2: Chrome Web Store, with 0.1.x (G0/G1)
+
+### Step by step
+
+1. **Developer account:** chrome.google.com/webstore/devconsole, with the account that will own
+   C4br (a shared team address), and pay the one-time registration fee.
+2. **Upload:** *New item* → upload `c4br-chrome.zip` from the release (the same version as the
+   listed Firefox submission).
+3. **Store listing:** the name, summary and description from [§ Listing text](#listing-text), the
+   icon (128 px from `extension/public/icon/`), at least one screenshot (1280×800), the category
+   *Productivity* (or *Social & Communication*), and the support site.
+4. **Privacy practices:** the single purpose, the permission justifications and the data answers
+   below, plus the privacy policy URL (`competer.xyz/privacy`) and the Limited Use certification.
+5. **Test instructions:** the same steps as the AMO reviewer notes, with the test account.
+6. Submit. During the review, users load the same zip unpacked ([INSTALL.md](INSTALL.md)).
+
+**Single purpose:** "Fills in posts the user approved in CompeteR on websites they choose; the
+user always clicks Post."
+
+**Permission justifications** (one field each in the dashboard):
+
+| Permission | Justification |
+|---|---|
+| `storage` | Saves the user's settings, the sites they allowed, posting limits and a local activity log on their device. |
+| `scripting` | Injects the form-filling script only into tabs on sites the user allowed, when they press Open and prefill in CompeteR. |
+| `tabs` | Opens the chosen destination in a new tab and reads the active tab's address to show whether the site is allowed. |
+| `alarms` | Refreshes the site safety list every 48 hours and the ready-to-post count every 15 minutes. |
+| Host permissions (optional `https://*/*`) | Nothing is granted at install; the user grants one site at a time, only sites they choose to post on. |
+| Remote code | No. All code is in the package; only JSON data is downloaded and validated. |
+
+**Data usage:** *Website content* (the text of a thread, a community's rules, a box's limit, sent
+to the user's own CompeteR account when they start an action). Nothing else: no personal
+communications, location, web history, user activity or authentication information is collected.
+
+### Rules that apply
 
 | Item | What it means | What to do |
 |---|---|---|
 | **Single purpose** | The extension must have one narrow, easy-to-understand purpose | Use this statement: *"Helps you publish your own content on websites you choose: it fills in drafts you approved in CompeteR, only on sites you allow, and shows you everything it did."* Describe the security mechanisms in the description and the permission justifications, not in the purpose |
 | **Privacy practices tab** | A form in the developer dashboard listing which data types are collected and why | Fill it in from `PRIVACY.md`: the same data types as the Firefox declaration |
 | **Limited Use certification** | You certify that data is used only for the stated purpose: never sold, never used for ads or credit decisions, and not read by people except with consent, for security, or by law | Tick it, and keep the policy text consistent with it |
-| **A justification for each permission** | One sentence per permission, shown to reviewers | Write it in the dashboard, for example: `storage`, "keeps your settings, limits and audit log on your device"; `scripting`, "fills the box you chose on a site you allowed"; `tabs`, "finds your open tab on an allowed site"; `alarms`, "refreshes the site policy every 48 hours"; optional hosts, "you allow each site one at a time" |
 | **Spam rule** | Extensions may not send messages on the user's behalf without letting them confirm the content and the recipients | Met: in G1 the user clicks Post; in G2 the user approves the exact text and destination in the panel |
 | **No remote code** | MV3 forbids running code downloaded at runtime | The same rule as on Firefox: only JSON data is fetched |
 | **Trademarks** | Don't suggest a platform endorses you | No LinkedIn, Reddit or other platform names or logos in the extension's name or icon, and no "official" or "partner" wording. "Works on sites you choose" instead |

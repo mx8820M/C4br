@@ -20,11 +20,12 @@ CompeteR, only on the hostnames you allowed in your browser, and keeps a log of 
 | **The hostnames you allowed**, only if you click **Save my sites** on `ext.competer.xyz/extension` | when you click it | your CompeteR account | so you can allow them again after a reinstall or in another browser; **Forget** deletes them |
 | **The post or thread you draft from**, when you click **Draft with AI** in the panel | on that click | to **the AI provider you chose in CompeteR** (Anthropic, OpenAI or DeepSeek), with **your own API key**, from the panel's server | to write the draft. Your own post stays with the item until you delete it; a thread's text is deleted after 30 days (below) |
 | **The text it filled in, and the result** | on each action | your CompeteR account (outbound actions, activity) | so you can see and review what was placed where |
+| **"Ready to post"**: the number of items you approved and haven't filled in yet, each with a short title and a hostname | every 15 minutes and when you open the popup, once you connected `ext.competer.xyz` | **received** from your CompeteR account and kept in your browser; nothing is sent except the request itself, which carries your CompeteR login so that only your own items come back | to show the count on the toolbar icon and the list in the popup. Signing out clears it |
 
 The extension **never**:
 - reads hostnames you haven't allowed;
 - collects your browsing history;
-- reads or sends cookies or passwords;
+- reads cookies or passwords (your browser attaches your CompeteR login to requests to `ext.competer.xyz` only; C4br never sees it);
 - sells data or uses it for advertising;
 - sends data to anyone except your own CompeteR account.
 

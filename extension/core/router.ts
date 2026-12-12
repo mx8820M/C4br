@@ -13,6 +13,7 @@ import {
   CAPABILITIES,
   CONTROL_KINDS,
   MAX_HOSTS_PER_REQUEST,
+  MAX_FILLS,
   checkEnvelope,
   fail,
   ok,
@@ -74,7 +75,7 @@ export const ActionPayloads = {
   /** One box, or a few boxes of the same item (a title and its body): one fill for the limits. */
   'page.fill': z.union([
     z.object({ tabId, fieldKey: z.string().min(1).max(128), text: z.string().min(1).max(40_000) }),
-    z.object({ tabId, fills: z.array(z.object({ fieldKey: z.string().min(1).max(128), text: z.string().min(1).max(40_000) })).min(1).max(4) }),
+    z.object({ tabId, fills: z.array(z.object({ fieldKey: z.string().min(1).max(128), text: z.string().min(1).max(40_000) })).min(1).max(MAX_FILLS) }),
   ]),
   'page.navigate': z.object({ url: z.string().max(4096) }),
   'page.submit': z.object({ tabId, fieldKey: z.string().min(1).max(128) }),

@@ -1,7 +1,7 @@
 {
   "name": "c4br-extension",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "C4br: the CompeteR browser extension",
   "license": "GPL-3.0-only",
   "type": "module",

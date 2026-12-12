@@ -8,6 +8,9 @@ name: AMO sign (unlisted)
 # Keys: AMO_JWT_ISSUER and AMO_JWT_SECRET. Run it from Actions → "AMO sign (unlisted)" → Run
 # workflow. Each run needs a new version number (AMO never accepts the same version twice).
 #
+# If the release for this version's tag exists (release.yml), the signed file is also attached
+# to it as c4br-firefox.xpi, the link docs/INSTALL.md gives users.
+#
 # The public listing is submitted once by hand in the Developer Hub (licence, categories,
 # privacy policy, reviewer notes): docs/PUBLISHING.md.
 
@@ -15,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # attach the signed .xpi to the release
 
 jobs:
   sign:
@@ -59,3 +62,14 @@ jobs:
           name: c4br-signed-xpi-${{ github.sha }}
           path: extension/web-ext-artifacts/*.xpi
           if-no-files-found: error
+      - name: Attach to the release (c4br-firefox.xpi)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            cp web-ext-artifacts/*.xpi c4br-firefox.xpi
+            gh release upload "v$v" c4br-firefox.xpi --clobber
+          else
+            echo "::notice::No release v$v yet: push the tag first, then run this again to attach the .xpi."
+          fi

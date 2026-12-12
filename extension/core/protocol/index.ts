@@ -108,6 +108,9 @@ export const CONTROL_KINDS = ['hello', 'session.open', 'session.status', 'sessio
 
 /** How many hostnames one host.request may ask for (restoring saved sites asks for several at once). */
 export const MAX_HOSTS_PER_REQUEST = 20;
+
+/** Boxes one `page.fill` may fill for one item (title, body, tags, links…); it counts as one fill. */
+export const MAX_FILLS = 10;
 export type ControlKind = (typeof CONTROL_KINDS)[number];
 
 /** The reply the gateway posts back to the page. */

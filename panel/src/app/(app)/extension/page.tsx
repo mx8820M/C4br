@@ -33,7 +33,7 @@ export default function ExtensionPage() {
             <Group gap="xs"><IconPuzzle size={18} /><Text fw={600}>No answer from the extension on this page</Text></Group>
             <Text size="sm">Either it isn&apos;t installed in this browser, or this site isn&apos;t connected yet:</Text>
             <List size="sm" spacing={4}>
-              <List.Item>Install it: during the test phase, Firefox loads it as a temporary add-on (see the <Anchor href={`${REPO}/blob/main/extension/TESTING.md`} target="_blank">testing guide</Anchor>).</List.Item>
+              <List.Item>Install it: <Anchor href={`${REPO}/releases/latest/download/c4br-firefox.xpi`}>Firefox</Anchor> · <Anchor href={`${REPO}/releases/latest/download/c4br-chrome.zip`}>Chrome, Edge, Brave</Anchor> (unzip, then Load unpacked). Step by step: <Anchor href={`${REPO}/blob/main/docs/INSTALL.md`} target="_blank">install guide</Anchor>.</List.Item>
               <List.Item>Then open the C4br popup (the puzzle piece in the toolbar), find this site under <b>Apps</b> and click <b>Connect</b>. Reload this page.</List.Item>
             </List>
           </Stack>
