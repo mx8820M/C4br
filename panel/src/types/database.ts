@@ -69,7 +69,8 @@ export type DestinationKind = 'community' | 'forum' | 'directory' | 'other'
 export type Destination = {
   id: string
   name: string
-  kind: DestinationKind
+  /** C4ext may store kinds the extension does not know; `toRecommended` publishes those as `other`. */
+  kind: DestinationKind | (string & {})
   host: string
   url: string | null
   notes: string | null

@@ -4,8 +4,11 @@ import { authCookieOptions } from '@/lib/supabase/cookies'
 import { competerLoginUrl, competerUrl, publicUrl } from '@/lib/competer'
 import { isAdminEmail } from '@/lib/auth/admin'
 
-/** Pages that need a session. /extension is public: it only shows the extension in this browser. */
-const PROTECTED = ['/dashboard', '/admin', '/channels', '/actions', '/activity']
+/**
+ * Pages that need a session. /extension is public: it only shows the extension in this browser.
+ * This app serves only the extension controls (src/lib/panel-apps.ts); C4ext guards its own pages.
+ */
+const PROTECTED = ['/admin']
 
 /**
  * CompeteR-TG's middleware, adapted: refreshes the shared Supabase session on every request.
@@ -45,12 +48,13 @@ export async function middleware(request: NextRequest) {
   // Admin pages: ADMIN_EMAILS only. Not the boundary (every /api/admin route checks again).
   if (user && (pathname === '/admin' || pathname.startsWith('/admin/')) && !isAdminEmail(user.email)) return to('/dashboard')
 
-  const isProtected = pathname === '/' || PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))
-  if (user && pathname === '/') return to('/dashboard')
+  // In production nginx sends / to C4ext; only a standalone run of this app gets here.
+  if (pathname === '/') return to('/extension')
+  const isProtected = PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))
   if (!user && isProtected) {
     const competer = competerUrl()
     if (!competer) return to('/extension')
-    const next = pathname === '/' ? '/dashboard' : `${pathname}${request.nextUrl.search}`
+    const next = `${pathname}${request.nextUrl.search}`
     return NextResponse.redirect(competerLoginUrl(competer, publicUrl(next, request.nextUrl.origin)))
   }
   return response

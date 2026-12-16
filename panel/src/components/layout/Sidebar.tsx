@@ -3,8 +3,8 @@
 import { NavLink, Stack, Text } from '@mantine/core'
 import useSWR from 'swr'
 import { IconActivity, IconAdjustments, IconInbox, IconSend, IconLayoutDashboard, IconPuzzle, IconShieldLock, IconStar, type Icon } from '@tabler/icons-react'
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { PanelLink } from './PanelLink'
 import { AppSwitch } from './AppSwitch'
 
 interface NavItem {
@@ -13,7 +13,11 @@ interface NavItem {
   icon: Icon
 }
 
-/** CompeteR-TG's side menu, with this panel's pages. "Promote this post" (/actions/new?source=competer2…) is opened from CompeteR-2. */
+/**
+ * CompeteR-TG's side menu, with this panel's pages. "Promote this post" (/actions/new?source=competer2…)
+ * is opened from CompeteR-2. The menu lists the pages of both apps on ext.competer.xyz (C4br and
+ * C4ext, src/lib/panel-apps.ts); mirrored byte for byte in both repositories.
+ */
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Workspace',
@@ -52,7 +56,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           {group.items.map(({ href, label, icon: Icon }) => (
             <NavLink
               key={href}
-              component={Link}
+              // The other app's pages need a full page load (Next's router only knows this app's).
+              component={PanelLink}
               href={href}
               onClick={onNavigate}
               label={label}

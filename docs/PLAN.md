@@ -462,8 +462,12 @@ panel can show *why* it thinks the limit is 300.
 
 ## The panel: `ext.competer.xyz`
 
-A CompeteR module like CompeteR-TG: its own container, the shared login, and its own tables in the
-shared Supabase project.
+A CompeteR module like CompeteR-TG: the shared login, and its own tables in the shared Supabase
+project. Since the C4ext split it is **two apps on one origin**: this repository's `panel/` keeps the
+extension controls (`/extension`, the site policy admin and `/api/public/site-policy`), so what the
+extension trusts stays public and auditable; the private **C4ext** app serves everything else in
+the table below. nginx routes by path (`panel/src/lib/panel-apps.ts`), so the extension's gateway
+works on every page with no extension change.
 
 | Area | What it does | New UI? | Risk / note |
 |---|---|---|---|
