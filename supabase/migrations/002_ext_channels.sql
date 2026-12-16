@@ -16,6 +16,10 @@
 -- ║                     reinstall (own rows only). Saving is an explicit action.     ║
 -- ╚══════════════════════════════════════════════════════════════════════════════════╝
 
+-- Kinds: 'social_media' and 'startup_program' were added for C4ext's Channels page. Re-running
+-- this file widens the CHECKs in place (DROP + ADD). The extension parses only the first four
+-- and the last; /api/public/site-policy publishes the other two as 'other'.
+
 -- The extension's host-pattern rule (extension/core/policy/hostname.ts), as in 001.
 CREATE OR REPLACE FUNCTION public.ext_is_host_pattern(p TEXT) RETURNS BOOLEAN
 LANGUAGE sql IMMUTABLE AS $$
@@ -45,7 +49,7 @@ CREATE TABLE IF NOT EXISTS public.ext_destinations (
 ALTER TABLE public.ext_destinations DROP CONSTRAINT IF EXISTS ext_destinations_check;
 ALTER TABLE public.ext_destinations ADD CONSTRAINT ext_destinations_check CHECK (
   length(name) BETWEEN 1 AND 200
-  AND kind IN ('community', 'forum', 'directory', 'other')
+  AND kind IN ('community', 'forum', 'directory', 'social_media', 'startup_program', 'other')
   AND public.ext_is_host_pattern(host)
   AND (url IS NULL OR (length(url) <= 2048 AND url ~ '^https://'))
   AND (notes IS NULL OR length(notes) <= 2000)
@@ -84,7 +88,7 @@ CREATE TABLE IF NOT EXISTS public.ext_channels (
 ALTER TABLE public.ext_channels DROP CONSTRAINT IF EXISTS ext_channels_check;
 ALTER TABLE public.ext_channels ADD CONSTRAINT ext_channels_check CHECK (
   length(name) BETWEEN 1 AND 120
-  AND kind IN ('community', 'forum', 'directory', 'other')
+  AND kind IN ('community', 'forum', 'directory', 'social_media', 'startup_program', 'other')
   AND public.ext_is_host_pattern(host)
   AND (url IS NULL OR (length(url) <= 2048 AND url ~ '^https://'))
   AND (language IS NULL OR length(language) <= 50)
