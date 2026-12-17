@@ -2,9 +2,9 @@
 
 import { NavLink, Stack, Text } from '@mantine/core'
 import useSWR from 'swr'
-import { IconActivity, IconAdjustments, IconInbox, IconSend, IconLayoutDashboard, IconPuzzle, IconShieldLock, IconStar, type Icon } from '@tabler/icons-react'
-import Link from 'next/link'
+import { IconActivity, IconAdjustments, IconInbox, IconSend, IconLayoutDashboard, IconMessageQuestion, IconPuzzle, IconRadar, IconShieldLock, IconStar, IconTarget, IconVocabulary, type Icon } from '@tabler/icons-react'
 import { usePathname } from 'next/navigation'
+import { PanelLink } from './PanelLink'
 import { AppSwitch } from './AppSwitch'
 
 interface NavItem {
@@ -13,7 +13,11 @@ interface NavItem {
   icon: Icon
 }
 
-/** CompeteR-TG's side menu, with this panel's pages. "Promote this post" (/actions/new?source=competer2…) is opened from CompeteR-2. */
+/**
+ * CompeteR-TG's side menu, with this panel's pages. "Promote this post" (/actions/new?source=competer2…)
+ * is opened from CompeteR-2. The menu lists the pages of both apps on ext.competer.xyz (C4br and
+ * C4ext, src/lib/panel-apps.ts); mirrored byte for byte in both repositories.
+ */
 const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: 'Workspace',
@@ -21,6 +25,9 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { href: '/dashboard', label: 'Dashboard', icon: IconLayoutDashboard },
       { href: '/actions', label: 'Outbound', icon: IconSend },
       { href: '/channels', label: 'Channels', icon: IconAdjustments },
+      { href: '/sources', label: 'Sources', icon: IconRadar },
+      { href: '/signals', label: 'Signals', icon: IconTarget },
+      { href: '/qa', label: 'Q&A', icon: IconMessageQuestion },
       { href: '/activity', label: 'Activity', icon: IconActivity },
       { href: '/extension', label: 'Extension', icon: IconPuzzle },
     ],
@@ -33,6 +40,7 @@ const adminGroup = {
     { href: '/admin/site-policy', label: 'Site policy', icon: IconShieldLock },
     { href: '/admin/destinations', label: 'Destinations', icon: IconStar },
     { href: '/admin/proposals', label: 'Proposals', icon: IconInbox },
+    { href: '/admin/qa-variants', label: 'Q&A variants', icon: IconVocabulary },
   ],
 }
 
@@ -52,7 +60,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           {group.items.map(({ href, label, icon: Icon }) => (
             <NavLink
               key={href}
-              component={Link}
+              // The other app's pages need a full page load (Next's router only knows this app's).
+              component={PanelLink}
               href={href}
               onClick={onNavigate}
               label={label}

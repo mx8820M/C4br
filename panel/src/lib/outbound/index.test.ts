@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ChannelInput, DecisionInput, ProposalInput, SitesInput, batches, hostOf, toRecommended, toUserRules } from './index'
+import { SitesInput, batches, toRecommended } from './index'
 import { buildLivePolicy } from '@/lib/site-policy'
-// The extension's own parsers: what the panel sends must be exactly what it accepts.
-import { UserRuleSchema, effectiveRule, parseLivePolicy, BundledPolicySchema } from '../../../../extension/core/policy/site-policy'
-import bundledJson from '../../../../extension/site-policy.json'
+// The extension's own parser: what the panel serves must be exactly what it accepts.
+import { parseLivePolicy } from '../../../../extension/core/policy/site-policy'
 import type { Destination } from '@/types/database'
 
 const dest = (over: Partial<Destination>): Destination => ({
@@ -11,50 +10,10 @@ const dest = (over: Partial<Destination>): Destination => ({
   tested_by: null, tested_at: null, active: true, created_at: '', updated_at: '', ...over,
 })
 
-describe('outbound inputs', () => {
-  it('channels need a real hostname, and an address on that hostname', () => {
-    expect(ChannelInput.safeParse({ name: 'r/SaaS', host: 'www.reddit.com', url: 'https://www.reddit.com/r/SaaS' }).success).toBe(true)
-    expect(ChannelInput.safeParse({ name: 'x', host: 'evil.com/?q=reddit.com' }).success).toBe(false)
-    expect(ChannelInput.safeParse({ name: 'x', host: 'www.reddit.com', url: 'https://evil.com/r/SaaS' }).success).toBe(false)
-    expect(ChannelInput.safeParse({ name: 'x', host: 'www.reddit.com', url: 'http://www.reddit.com/r/SaaS' }).success).toBe(false)
-    expect(ChannelInput.safeParse({ name: 'x', host: '*.example.org', url: 'https://forum.example.org/c/1' }).success).toBe(true)
-    expect(ChannelInput.safeParse({ name: 'x', host: 'www.reddit.com', daily_cap: -1 }).success).toBe(false)
-    expect(ChannelInput.safeParse({ name: 'x', host: 'www.reddit.com', user_id: 'someone-else' }).success).toBe(false)
-  })
-  it('proposals and decisions are bounded', () => {
-    expect(ProposalInput.safeParse({ kind: 'add_site', host: 'forum.example.org' }).success).toBe(true)
-    expect(ProposalInput.safeParse({ kind: 'add_site', host: 'forum.example.org', status: 'approved' }).success).toBe(false)
-    expect(DecisionInput.safeParse({ status: 'pending' }).success).toBe(false)
-    expect(SitesInput.safeParse({ hosts: ['www.reddit.com', 'not a host'] }).success).toBe(false)
-  })
-  it('hostOf only reads https addresses', () => {
-    expect(hostOf('https://WWW.Reddit.com/r/x')).toBe('www.reddit.com')
-    expect(hostOf('javascript:alert(1)')).toBeNull()
-    expect(hostOf('http://www.reddit.com')).toBeNull()
-  })
-})
-
-describe('caps for the extension', () => {
-  it('only channels with a cap make a rule; the strictest value wins per hostname', () => {
-    const rules = toUserRules([
-      { host: 'www.reddit.com', daily_cap: 5, min_spacing_seconds: 600 },
-      { host: 'www.reddit.com', daily_cap: 2, min_spacing_seconds: 60 },
-      { host: 'forum.example.org', daily_cap: null, min_spacing_seconds: null },
-    ])
-    expect(rules).toEqual([{ host: 'www.reddit.com', dailyCap: 2, minSpacingSeconds: 600 }])
-    for (const r of rules) expect(UserRuleSchema.safeParse(r).success).toBe(true)
-  })
-  it('a user cap can tighten the site policy but never loosen it', () => {
-    const bundled = BundledPolicySchema.parse(bundledJson)
-    const base = effectiveRule('www.reddit.com', bundled, null)
-    const strict = effectiveRule('www.reddit.com', bundled, null, toUserRules([{ host: 'www.reddit.com', daily_cap: 1, min_spacing_seconds: 86_400 }]))
-    expect(strict.dailyCap).toBe(Math.min(1, base.dailyCap))
-    expect(strict.minSpacingSeconds).toBe(86_400)
-    const loose = effectiveRule('www.reddit.com', bundled, null, toUserRules([{ host: 'www.reddit.com', daily_cap: 10_000, min_spacing_seconds: 0 }]))
-    expect(loose.dailyCap).toBe(base.dailyCap)
-    expect(loose.minSpacingSeconds).toBe(base.minSpacingSeconds)
-  })
-  it('splits saved hosts into prompts of at most 20', () => {
+describe('saved sites', () => {
+  it('takes hostnames only, and splits them into prompts of at most 20', () => {
+    expect(SitesInput.safeParse({ hosts: ['www.reddit.com'] }).success).toBe(true)
+    expect(SitesInput.safeParse({ hosts: ['https://www.reddit.com/r/x'] }).success).toBe(false)
     const hosts = Array.from({ length: 45 }, (_, i) => `s${i}.example.org`)
     expect(batches(hosts).map((b) => b.length)).toEqual([20, 20, 5])
   })
@@ -72,6 +31,16 @@ describe('recommended destinations in the live list', () => {
       { host: 'www.reddit.com', name: 'r/SaaS', kind: 'community', note: 'Self-promotion on Saturdays only' },
     ])
     const live = parseLivePolicy(JSON.parse(JSON.stringify(buildLivePolicy([], 3, new Date('2026-12-01T00:00:00Z'), rec))))
+    expect(live?.recommended).toHaveLength(2)
+  })
+
+  it('publishes kinds the extension does not know as "other", so the list still parses', () => {
+    const rec = toRecommended([
+      dest({ name: 'X', kind: 'social_media', host: 'x.com' }),
+      dest({ id: 'g', name: 'An accelerator', kind: 'startup_program', host: 'apply.example.org' }),
+    ])
+    expect(rec.map((r) => r.kind)).toEqual(['other', 'other'])
+    const live = parseLivePolicy(JSON.parse(JSON.stringify(buildLivePolicy([], 4, new Date('2026-12-01T00:00:00Z'), rec))))
     expect(live?.recommended).toHaveLength(2)
   })
 })

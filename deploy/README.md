@@ -1,13 +1,21 @@
 # Deploying the panel (ext.competer.xyz)
 
-The panel runs as the **`ext_panel` service in CompeteR-2's production compose**
+`ext.competer.xyz` is **two containers on one origin** in CompeteR-2's production compose
 (`deploy/docker-compose.production.yml` in mx8820M/CompeteR-2), next to `app_competer_service`
-and `competer_tg_service`. This folder holds the pieces that belong to C4br:
+and `competer_tg_service`:
+
+| Service | Image | Serves |
+|---|---|---|
+| `ext_panel` | `l1toshareip/c4br` (this repository's `panel/`) | the extension controls: `C4BR_PREFIXES` in `panel/src/lib/panel-apps.ts` |
+| `ext_app` | `l1toshareip/c4ext` (mx8820M/C4ext) | every other page and API; its own `deploy/README.md` |
+
+nginx routes by path (`nginx-ext.competer.xyz.conf`). Both use the same `.env.ext`. This folder
+holds the pieces that belong to C4br:
 
 | File | What |
 |---|---|
 | `.env.ext.example` | The runtime secrets template for `.env.ext` on the server |
-| `nginx-ext.competer.xyz.conf` | The server block for nginx_proxy's `conf.d/` (resolver + variable `proxy_pass`, no 502 after deploys) |
+| `nginx-ext.competer.xyz.conf` | The server block for nginx_proxy's `conf.d/` (resolver + variable `proxy_pass`, no 502 after deploys): the C4br paths to `ext_panel`, everything else to `ext_app` |
 
 ## Collect the values
 
@@ -40,13 +48,15 @@ get none. The `service_role` key, `ENCRYPTION_SECRET` and `.env.ext` never go to
    `ext.competer.xyz`, as for the other subdomains (CompeteR-2 `DEPLOYMENT.md` §5).
 4. **Server files** in `/home/CompeteR-Deployment/`:
    - `.env.ext` from `.env.ext.example`;
-   - `conf.d/ext.conf` from `nginx-ext.competer.xyz.conf`.
+   - `conf.d/ext.conf` from `nginx-ext.competer.xyz.conf`. It sends every path that is not
+     C4br's to `ext_app`, so start `ext_app` (C4ext's `deploy/README.md`) before reloading nginx,
+     or those pages answer 502.
 5. **Docker Hub login** (the image is private), once, if the server isn't logged in yet:
    `docker login -u l1toshareip` with a **read-only** access token.
 6. **Start it**, after the CompeteR-2 PR with the `ext_panel` block (mx8820M/CompeteR-2#107) is
    merged and its compose file is on the server, in `/home/CompeteR-Deployment` as usual:
    ```bash
-   docker compose pull ext_panel && docker compose up -d && docker exec nginx_proxy nginx -s reload
+   docker compose pull ext_panel ext_app && docker compose up -d && docker exec nginx_proxy nginx -s reload
    ```
    **Create `.env.ext` first** (step 4). A missing `env_file` makes `up -d` refuse to start *every*
    service, not just the panel.
