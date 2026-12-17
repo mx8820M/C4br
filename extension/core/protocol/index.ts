@@ -66,6 +66,23 @@ export const DetectedFieldSchema = z.object({
 });
 export type DetectedField = z.infer<typeof DetectedFieldSchema>;
 
+/**
+ * What a discussion page shows about itself (0.2.0, `readSignals`): numbers and yes/no only, no
+ * text and no names. Sent with `page.read`'s `context`, so it needs the same data permission.
+ * Every field may be null: an adapter reports only what its page shows. Bounded, so a hostile page
+ * cannot make the reply large.
+ */
+export const PageSignalsSchema = z.object({
+  postedAt: z.string().datetime({ offset: true }).max(40).nullable(),
+  comments: z.number().int().min(0).max(10_000_000).nullable(),
+  score: z.number().int().min(-10_000_000).max(10_000_000).nullable(),
+  locked: z.boolean().nullable(),
+  archived: z.boolean().nullable(),
+  replyBox: z.boolean().nullable(),
+  authorIsModerator: z.boolean().nullable(),
+}).strict();
+export type PageSignals = z.infer<typeof PageSignalsSchema>;
+
 /** Every way a request can be refused. Codes are stable: the audit log and the apps use them. */
 export const DENY_CODES = [
   'KILL_SWITCH',

@@ -4,6 +4,7 @@
  * Adapters are kept thin: stable facts only; the generic detection finds the boxes.
  */
 import type { Limit } from '../agent/limits';
+import type { PageSignals } from '../protocol';
 
 export interface PageMeta {
   title: string;
@@ -40,4 +41,9 @@ export interface Adapter {
   declaredLimit?(el: Element, ctx: AdapterContext): Partial<Limit> | null;
   /** The thread being answered (P2): title and main text. */
   readContext?(ctx: AdapterContext): { title: string; text: string } | null;
+  /**
+   * Facts about the discussion (0.2.0): when it was posted, how many comments, its score, locked
+   * or archived. Read only with `context`. Without one, the generic reader looks for a date.
+   */
+  readSignals?(ctx: AdapterContext): Promise<Partial<PageSignals> | null>;
 }

@@ -23,6 +23,7 @@ declarations; a change to one is a change to all.
 |---|---|---|
 | Settings, allowed sites, limits, the audit log | **no** | stays in `browser.storage` |
 | A page's text, a community's rules, a box's limit | only when you start an action on an allowed site, and on Firefox only with `websiteContent` | to **your own** CompeteR account at `ext.competer.xyz`, in the tab where you started it |
+| A thread's signals (0.2.0): when it was posted, how many comments, its score, whether it is locked or archived, whether its author is a moderator, whether it has a reply box | with the thread's text, on the same click (**Scan** on Sources, **Read it with C4br**), and on Firefox only with `websiteContent`. Numbers and yes/no only: no names, no text. Reddit and Discourse report them from their own JSON (`/comments/<id>.json`, `/t/<id>.json`), fetched in your tab from the same site | your own CompeteR account, which scores the thread with **your** AI key |
 | The text it filled in, and the result | on each action | your CompeteR account (the item's status and the extension's audit id) |
 | Your allowed hostnames | only when you click **Save my sites** | your CompeteR account |
 | Your post or a thread, for **Draft with AI** | on that click, from the panel's server | the AI provider **you** chose in CompeteR, with **your** API key |

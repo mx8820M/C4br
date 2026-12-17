@@ -4,12 +4,13 @@
  * fieldKeys are opaque random handles; the element map stays inside the page's isolated
  * world. Nothing that could address an element (a selector, an XPath) ever leaves.
  */
-import type { DetectedField } from '../protocol';
+import type { DetectedField, PageSignals } from '../protocol';
 import { pickAdapter } from '../adapters/registry';
 import type { Adapter, AdapterContext, PageMeta, Rules } from '../adapters/types';
 import { findFields, fieldKind, inferLabel, isRequired } from './fields';
 import { detectLimit, type Limit } from './limits';
 import { fillField, type FillResult } from './fill';
+import { readSignals } from './signals';
 
 export const RULES_MAX = 4_000;
 export const CONTEXT_MAX = 8_000;
@@ -20,6 +21,8 @@ export interface ReadResult {
   rules: Rules | null;
   fields: DetectedField[];
   context?: { title: string; text: string };
+  /** 0.2.0: numbers and yes/no about the discussion, read with `context` (core/agent/signals.ts). */
+  signals?: PageSignals;
 }
 
 interface Entry { ref: WeakRef<Element>; limit: Limit }
@@ -71,6 +74,8 @@ export class AgentSession {
     if (include.includes('context')) {
       const c = adapter.readContext?.(ctx);
       if (c) out.context = { title: c.title.slice(0, 300), text: c.text.replace(/\s+\n/g, '\n').trim().slice(0, CONTEXT_MAX) };
+      const signals = await readSignals(adapter, ctx, fields);
+      if (signals) out.signals = signals;
     }
     return out;
   }

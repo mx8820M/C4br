@@ -413,6 +413,7 @@ export interface Adapter {
 
   readMeta?(ctx: AdapterContext): PageMeta | null;            // community name, thread title
   readRules?(ctx: AdapterContext): CommunityRules | null;     // the rules text shown on the page
+  readSignals?(ctx: AdapterContext): Promise<Partial<PageSignals> | null>;  // 0.2.0: posted at, comments, score, locked, archived (numbers and yes/no only)
   readFields?(ctx: AdapterContext): DetectedField[];          // compose box(es) + limits
   resolveField?(ctx: AdapterContext, fieldKey: string): HTMLElement | null;
   submitTarget?(ctx: AdapterContext): { submitKey: string; label: string } | null;  // R2

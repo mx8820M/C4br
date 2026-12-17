@@ -134,6 +134,13 @@ in this repository.
 >    to `https://ext.competer.xyz/api/ext/ready` (`extension/core/ready.ts`) with the user's own
 >    login cookie, made only after the user connected that origin. Nothing is uploaded: it
 >    receives a count, ids, short titles and hostnames, validated with zod.
+> 6. **New in 0.2.0, thread signals:** on https://ext.competer.xyz/sources add a Reddit thread
+>    and click **Scan**. C4br opens it and reads it (the same `page.read` with `context` as before)
+>    and now also returns `signals`: when it was posted, comments, score, locked, archived, a
+>    reply box, a moderator author. Numbers and yes/no only (`PageSignalsSchema`,
+>    `extension/core/protocol/index.ts`). Reddit's come from `/comments/<id>.json` fetched in the
+>    tab from the same site, as Reddit's rules already are (`core/adapters/reddit.ts`). No new
+>    permission and no new data type: `websiteContent` already covers it.
 >
 > Test account: ⟨email⟩ / ⟨password⟩. Video: ⟨link⟩.
 >

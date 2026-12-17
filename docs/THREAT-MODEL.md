@@ -166,6 +166,10 @@ written by moderators.
 - Data leaves the browser only on a user action, only to the app tab that asked, and only what the
   feature needs (the thread and the rules, to draft a reply).
 - No background collection, no browsing history, no reading of hostnames the user hasn't allowed.
+- A thread's **signals** (0.2.0, `core/agent/signals.ts`) are read only with its text, on the same
+  click: numbers and yes/no only, checked against a strict, bounded schema (`PageSignalsSchema`);
+  anything else is dropped. Reddit and Discourse report them from their own same-origin JSON in the
+  user's tab, like Reddit's rules; a failing or slow (4 s) request means no signals, never a failed read.
 - Retention limits and the declared data types are in [../PRIVACY.md](../PRIVACY.md) and in the
   Firefox manifest (`data_collection_permissions`).
 
