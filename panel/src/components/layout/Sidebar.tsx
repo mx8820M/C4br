@@ -2,7 +2,7 @@
 
 import { NavLink, Stack, Text } from '@mantine/core'
 import useSWR from 'swr'
-import { IconActivity, IconAdjustments, IconInbox, IconSend, IconLayoutDashboard, IconPuzzle, IconShieldLock, IconStar, type Icon } from '@tabler/icons-react'
+import { IconActivity, IconAdjustments, IconInbox, IconSend, IconLayoutDashboard, IconMessageQuestion, IconPuzzle, IconRadar, IconShieldLock, IconStar, IconTarget, IconVocabulary, type Icon } from '@tabler/icons-react'
 import { usePathname } from 'next/navigation'
 import { PanelLink } from './PanelLink'
 import { AppSwitch } from './AppSwitch'
@@ -25,6 +25,9 @@ const navGroups: { label: string; items: NavItem[] }[] = [
       { href: '/dashboard', label: 'Dashboard', icon: IconLayoutDashboard },
       { href: '/actions', label: 'Outbound', icon: IconSend },
       { href: '/channels', label: 'Channels', icon: IconAdjustments },
+      { href: '/sources', label: 'Sources', icon: IconRadar },
+      { href: '/signals', label: 'Signals', icon: IconTarget },
+      { href: '/qa', label: 'Q&A', icon: IconMessageQuestion },
       { href: '/activity', label: 'Activity', icon: IconActivity },
       { href: '/extension', label: 'Extension', icon: IconPuzzle },
     ],
@@ -37,6 +40,7 @@ const adminGroup = {
     { href: '/admin/site-policy', label: 'Site policy', icon: IconShieldLock },
     { href: '/admin/destinations', label: 'Destinations', icon: IconStar },
     { href: '/admin/proposals', label: 'Proposals', icon: IconInbox },
+    { href: '/admin/qa-variants', label: 'Q&A variants', icon: IconVocabulary },
   ],
 }
 
