@@ -43,7 +43,7 @@ site policy, which is JSON data validated before use (`core/live-policy.ts`).
 | `core/app/registry.ts` | Which app origins may talk to the extension at all |
 | `core/live-policy.ts` | The live site policy from the panel, every 48 hours; tighten-only, never rolled back |
 | `core/router.ts` | Every gateway message: handshake, consent, then the checklist and execution |
-| `core/agent/` | Inside the target page: find boxes (open shadow roots too), name them, detect limits, fill, read back |
+| `core/agent/` | Inside the target page: find boxes (open shadow roots too), name them, detect limits, fill, read back; a thread's signals with its text (`signals.ts`, 0.2.0) |
 | `core/adapters/` | Site adapters: `generic`, `reddit` (rules from Reddit's JSON), `discourse` (detected on any host), `producthunt`, `indiehackers` |
 | `entrypoints/agent.content.ts` | The agent, injected into a tab only after an action was allowed. Never clicks |
 | `entrypoints/gateway.content.ts` | The in-tab door, registered at runtime on connected app origins only |

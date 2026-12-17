@@ -19,7 +19,7 @@ interface TabInfo { host: string | null; allowed?: boolean; permitted?: boolean;
 interface DiagField { label: string; kind: string; maxChars: number | null; maxWords: number | null; maxCharsSource: string | null }
 interface Diag {
   ok: boolean; detail?: string; host?: string; rule?: EffectiveRule;
-  result?: { adapterId: string; meta: { title: string; community: string | null; path: string }; rules: { text: string; source: string; url?: string } | null; fields: DiagField[]; context?: { title: string; text: string }; fixture?: string };
+  result?: { adapterId: string; meta: { title: string; community: string | null; path: string }; rules: { text: string; source: string; url?: string } | null; fields: DiagField[]; context?: { title: string; text: string }; signals?: Record<string, unknown>; fixture?: string };
 }
 
 const app = document.getElementById('app')!;
@@ -51,6 +51,7 @@ function report(d: Diag): string {
     ...r.fields.map((f, i) => `  ${i + 1}. "${f.label}" · ${f.kind} · ${limitText(f)}${f.maxCharsSource ? ` (from ${f.maxCharsSource})` : ''}`),
     r.rules ? `Rules (${r.rules.source}${r.rules.url ? ', ' + r.rules.url : ''}): ${r.rules.text.slice(0, 200).replace(/\n/g, ' / ')}${r.rules.text.length > 200 ? '…' : ''}` : 'Rules: none found',
     r.context ? `Thread found: "${r.context.title.slice(0, 120)}" (${r.context.text.length} chars of text)` : 'Thread: none found',
+    r.signals ? `Signals: ${Object.entries(r.signals).filter(([, v]) => v !== null).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}` : 'Signals: none found',
     'What is wrong or missing: ',
   ];
   return lines.join('\n');
