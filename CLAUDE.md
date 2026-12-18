@@ -34,7 +34,7 @@ adapters, the ceiling (`extension/site-policy.json`), protocol, router, policy e
 |---|---|---|
 | **Changing the extension** | `docs/PLAN.md` (checklist, grades, adapters) | `docs/THREAT-MODEL.md`, `docs/PUBLISHING.md` |
 | **Shipping a release** | `docs/PUBLISHING.md` | `docs/release_test.md`, `docs/INSTALL.md` |
-| **Testing** | `docs/release_test.md`, `docs/full_test.md` | `extension/TESTING.md` |
+| **Testing** | `docs/release_test.md`, `docs/full_test.md`, `docs/e2e_test.md` | `extension/TESTING.md`, `e2e/README.md`; the product app's rows are in C4ext's docs |
 | **Data or privacy wording** | `docs/TRANSPARENCY.md` | `PRIVACY.md` |
 
 ## Gotchas
