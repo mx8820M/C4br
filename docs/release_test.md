@@ -61,28 +61,23 @@ The nginx reload every time (CompeteR-2 `DEPLOYMENT.md` §5, "no 502 after a dep
 
 ### 3.1 The panel
 
+C4br's pages only. The rest of `ext.competer.xyz` (dashboard, channels, outbound, Promote from
+CompeteR-2) is C4ext: run C4ext's `docs/release_test.md` when `ext_app` ships.
+
 | # | Check | Expected | ☐ |
 |---|---|---|---|
 | 1 | `curl -s http://127.0.0.1:3300/api/health` on the server | `{"ok":true,…}`, every check `true` | ☐ |
 | 2 | `https://ext.competer.xyz/api/public/site-policy` | JSON with `version`, `issuedAt`, `rules`, `recommended` | ☐ |
-| 3 | `https://ext.competer.xyz/dashboard`, signed out | redirects to CompeteR's login, and back here after signing in | ☐ |
-| 4 | `/extension`, signed out | loads (it needs no account) | ☐ |
-| 5 | `/admin/site-policy` as an `ADMIN_EMAILS` user | the list and the change history load (a 500 here means migration 001 is missing) | ☐ |
-| 6 | `/admin/site-policy` as any other user | redirected to `/dashboard`; `/api/admin/site-policy` answers 403 | ☐ |
-| 7 | `/channels` | X, Reddit and Bluesky tabs load the saved values; **Save** shows "Channel settings saved." | ☐ |
-| 8 | CompeteR-2 → a post in the queue → **Promote** | opens `/actions/new` with the post and the places to tick | ☐ |
-| 9 | The app switch in all three apps | the puzzle piece links to the panel, highlighted here | ☐ |
-| 10 | `/channels` → **Add a channel** → Save, then Edit and Remove it | listed, then gone (a 500 here means migration 002 is missing) | ☐ |
-| 11 | `/admin/destinations` and `/admin/proposals` as an admin | both load; an active destination shows in `/api/public/site-policy` → `recommended` | ☐ |
-| 12 | `/extension` → **Save my sites** | the saved list appears under "Saved to your account" | ☐ |
-| 13 | CompeteR-2 → **Promote** → tick X and Reddit (a subreddit) → **Create drafts** | two items under **Outbound** (a 500 here means migration 003 is missing) | ☐ |
-| 14 | An item → **Draft with AI** | a draft for that place (a 503 "not set up" means `ENCRYPTION_SECRET` is missing; "needs your own AI API key" means the account has none) | ☐ |
-| 15 | **Approve**, edit one word | the approval is gone; approve again | ☐ |
-| 16 | **Open and prefill** (extension connected, site allowed) | a new tab with the box filled; the status turns "Filled in"; **Activity** lists `page.navigate`, `page.read`, `page.fill` | ☐ |
+| 3 | `/extension`, signed out | loads (it needs no account) | ☐ |
+| 4 | `/admin/site-policy` as an `ADMIN_EMAILS` user | the list and the change history load (a 500 here means migration 001 is missing) | ☐ |
+| 5 | `/admin/site-policy` as any other user | redirected to `/dashboard`; `/api/admin/site-policy` answers 403 | ☐ |
+| 6 | `/extension` → **Save my sites** | the saved list appears under "Saved to your account" | ☐ |
 
 ### 3.2 The extension (when a new build ships)
 
-Load the build from the CI run's artifact (README → "Install for testing").
+Load the build from the CI run's artifact (README → "Install for testing"). CI's e2e job already
+checks #1, #4 and #6 on the development build with a fake panel (`docs/e2e_test.md`); this is the
+same on the real build, the real panel and real sites.
 
 | # | Check | Expected | ☐ |
 |---|---|---|---|

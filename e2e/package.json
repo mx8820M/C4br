@@ -1,0 +1,17 @@
+{
+  "name": "c4br-e2e",
+  "private": true,
+  "description": "Playwright checks of the development build in Chromium. Kept outside extension/ so its dependencies never reach the bundled package files (no store review).",
+  "type": "module",
+  "scripts": {
+    "build:ext": "cd ../extension && npx wxt build -b chrome --mode development",
+    "e2e": "npm run build:ext && playwright test",
+    "e2e:list": "playwright test --list"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}
