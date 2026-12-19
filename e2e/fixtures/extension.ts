@@ -103,7 +103,6 @@ export const test = base.extend<Fixtures>({
     await use(async () => {
       const page = await ctx.newPage();
       await page.goto(`${PANEL}/`);
-      await expect.poll(() => page.evaluate(() => (window as any).log.some((x: any) => x.kind === 'ready' || x.event === 'ready')), { timeout: 5_000 }).toBe(true);
       const call: Panel['call'] = async (kind, payload = {}, extra = {}) => {
         const id = await page.evaluate(([k, p, e]) => (window as any).send(k, p, e), [kind, payload, extra] as const);
         for (let i = 0; i < 50; i++) {
@@ -113,6 +112,9 @@ export const test = base.extend<Fixtures>({
         }
         return null;
       };
+      // The gateway's "ready" event can fire before the page listens (slow CI machines), so
+      // wait for it to answer instead: a hello that gets a reply.
+      await expect.poll(async () => (await call('hello')) !== null, { timeout: 15_000, intervals: [200] }).toBe(true);
       return { page, call };
     });
   },
