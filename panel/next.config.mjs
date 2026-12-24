@@ -13,6 +13,8 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   // Minimal self-contained server bundle for Docker (.next/standalone), as CompeteR-2 and CompeteR-TG.
   output: 'standalone',
+  // The image optimizer is off: no page uses next/image. /_next/image answers 404.
+  images: { unoptimized: true },
   async headers() {
     return [{ source: '/(.*)', headers: SECURITY_HEADERS }]
   },
