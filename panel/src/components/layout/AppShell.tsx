@@ -4,15 +4,15 @@ import {
   AppShell as MantineAppShell, Burger, Group, Text, ActionIcon, ScrollArea,
   useMantineColorScheme, useComputedColorScheme,
 } from '@mantine/core'
-import { useDisclosure } from '@mantine/hooks'
+import { useDisclosure, useLocalStorage, useMediaQuery } from '@mantine/hooks'
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { IconSun, IconMoon } from '@tabler/icons-react'
 import { Sidebar } from './Sidebar'
-import { UserMenu } from './UserMenu'
+import { SidebarFooter } from './SidebarFooter'
 import { AuthProvider } from '@/components/providers/AuthProvider'
 
-/** CompeteR-TG's shell (itself CompeteR-2's, without the onboarding modal). */
+/** CompeteR-TG's shell (itself CompeteR-2's, without the onboarding modal). Mirrored byte for byte in C4br and C4ext. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const [opened, { toggle, close }] = useDisclosure()
   const pathname = usePathname()
@@ -20,12 +20,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { close() }, [pathname, close])
   const { setColorScheme } = useMantineColorScheme()
   const computed = useComputedColorScheme('light', { getInitialValueInEffect: true })
+  // Desktop only: the menu can collapse to an icon rail, remembered per browser.
+  // On a phone it is the burger's drawer.
+  const [collapsed, setCollapsed] = useLocalStorage({ key: 'c4ext-nav-collapsed', defaultValue: false })
+  const desktop = useMediaQuery('(min-width: 48em)', true)
+  const rail = collapsed && desktop
 
   return (
     <AuthProvider>
       <MantineAppShell
         header={{ height: 60 }}
-        navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+        navbar={{ width: rail ? 64 : 264, breakpoint: 'sm', collapsed: { mobile: !opened } }}
         padding="md"
       >
         <MantineAppShell.Header>
@@ -43,16 +48,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 variant="subtle" color="gray" aria-label="Toggle color scheme"
                 onClick={() => setColorScheme(computed === 'light' ? 'dark' : 'light')}
               >
-                {computed === 'light' ? <IconMoon size={18} /> : <IconSun size={18} />}
+                {/* Both icons, CSS shows one: the server can't know a saved dark scheme. */}
+                <IconMoon size={16} className="mantine-dark-hidden" />
+                <IconSun size={16} className="mantine-light-hidden" />
               </ActionIcon>
-              <UserMenu />
             </Group>
           </Group>
         </MantineAppShell.Header>
 
-        <MantineAppShell.Navbar style={{ borderRight: '1px solid var(--surface-border)' }}>
-          <MantineAppShell.Section grow component={ScrollArea} type="auto">
-            <Sidebar onNavigate={close} />
+        <MantineAppShell.Navbar className="nav-panel" style={{ borderRight: '1px solid var(--surface-border)' }}>
+          <MantineAppShell.Section grow component={ScrollArea} type="auto" scrollbarSize={6}>
+            <Sidebar onNavigate={close} rail={rail} onToggleRail={desktop ? () => setCollapsed(!collapsed) : undefined} />
+          </MantineAppShell.Section>
+          {/* The AI & integrations card and the user's menu stay in view below the scrolling menu. */}
+          <MantineAppShell.Section style={{ borderTop: '1px solid var(--surface-border)' }}>
+            <SidebarFooter rail={rail} onNavigate={close} />
           </MantineAppShell.Section>
         </MantineAppShell.Navbar>
 

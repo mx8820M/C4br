@@ -29,6 +29,7 @@ holds the pieces that belong to C4br:
 | `NEXT_PUBLIC_AUTH_COOKIE_DOMAIN` | C4br → GitHub **variable** | no | **the same** value as in CompeteR-2 and CompeteR-TG | `.competer.xyz` |
 | `NEXT_PUBLIC_COMPETER_URL` | C4br → GitHub **variable** | no | CompeteR-2's address (sign-in happens there) | `https://app.competer.xyz` |
 | `NEXT_PUBLIC_COMPETER_TG_URL` | C4br → GitHub **variable** (optional) | no | CompeteR-TG's address (app switch) | `https://tg.competer.xyz` |
+| `NEXT_PUBLIC_VIDEO_URL` | C4br → GitHub **variable** (optional) | no | C4vid's address (the camera in the app switch) | `https://video.competer.xyz` |
 | `SUPABASE_SERVICE_ROLE_KEY` | server, `.env.ext` | **yes** | Supabase → API keys → service_role (as in `.env.production`) | |
 | `ADMIN_EMAILS` | server, `.env.ext` | no | who may edit the site policy | `you@example.com` |
 | `ENCRYPTION_SECRET` | server, `.env.ext` | **yes** | optional, for "Draft with AI": **exactly** CompeteR-2's value from `.env.production` (no rotation path) | |

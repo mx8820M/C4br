@@ -1,14 +1,16 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
-import { ColorSchemeScript, MantineProvider } from '@mantine/core'
+import { ColorSchemeScript } from '@mantine/core'
 import { Notifications } from '@mantine/notifications'
 import { ModalsProvider } from '@mantine/modals'
-import { theme } from '@/theme'
+import { ThemeProvider } from '@/components/providers/ThemeProvider'
 import './globals.css'
 
-// Geist and Geist Mono, self-hosted (as CompeteR-TG). No Google font: the panel makes no third-party requests.
+// Geist, Geist Mono and, for page titles, Instrument Serif (SIL OFL, fonts/InstrumentSerif-LICENSE.txt), all
+// self-hosted: the panel makes no third-party requests.
 const geist = localFont({ src: './fonts/GeistVF.woff', variable: '--font-sans', display: 'swap' })
 const geistMono = localFont({ src: './fonts/GeistMonoVF.woff', variable: '--font-mono', display: 'swap' })
+const instrumentSerif = localFont({ src: './fonts/InstrumentSerif-Regular.woff2', variable: '--font-display', weight: '400', display: 'swap' })
 
 export const metadata: Metadata = {
   title: 'CompeteR · Browser extension',
@@ -17,17 +19,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${geist.variable} ${geistMono.variable} ${instrumentSerif.variable}`}>
       <head>
         <ColorSchemeScript defaultColorScheme="light" />
       </head>
       <body>
-        <MantineProvider theme={theme} defaultColorScheme="light">
+        <ThemeProvider>
           <ModalsProvider>
             <Notifications position="top-right" />
             {children}
           </ModalsProvider>
-        </MantineProvider>
+        </ThemeProvider>
       </body>
     </html>
   )

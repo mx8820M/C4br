@@ -1,16 +1,22 @@
 'use client'
 
-/** CompeteR-TG's user menu. Signing out ends the shared session, so it ends CompeteR-2's too. */
-
 import { useState } from 'react'
-import { Menu, Avatar, Text, Group, UnstyledButton, Button } from '@mantine/core'
-import { IconLogout, IconChevronDown } from '@tabler/icons-react'
+import { ActionIcon, Avatar, Button, Group, Menu, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { IconBook, IconLogin, IconLogout, IconSettings, IconSelector } from '@tabler/icons-react'
+import { PanelLink } from './PanelLink'
 import { createClient } from '@/lib/supabase/client'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { competerUrl } from '@/lib/competer'
 
-export function UserMenu() {
+/**
+ * The signed-in user at the bottom of the side panel: picture, name and email,
+ * opening Account (CompeteR's Settings), Docs and Sign out. In the collapsed rail, the
+ * picture alone. Signing out ends the shared session, so it ends CompeteR-2's
+ * too. Signed out (only /extension is reachable then) it is CompeteR's sign-in.
+ */
+export function UserMenu({ rail = false, onNavigate }: { rail?: boolean; onNavigate?: () => void } = {}) {
   const { user, profile, loading } = useCurrentUser()
+  const competer = competerUrl()
   const supabase = createClient()
   const [signingOut, setSigningOut] = useState(false)
 
@@ -31,47 +37,66 @@ export function UserMenu() {
       // cookies from scratch instead of deciding on a stale session. It also
       // avoids the push/refresh race that could cancel the navigation.
       // In module mode the session was CompeteR-2's too, so sign-out ends there.
-      const competer = competerUrl()
       window.location.assign(competer ? `${competer}/login` : '/login')
     }
   }
 
-  // Signed out (only /extension is reachable then): offer CompeteR's sign-in instead of a menu.
   if (!loading && !user) {
-    const competer = competerUrl()
     if (!competer) return null
     const back = typeof window !== 'undefined' ? window.location.href : ''
-    return <Button component="a" href={`${competer}/login?next=${encodeURIComponent(back)}`} size="xs" variant="light">Sign in</Button>
+    const href = `${competer}/login?next=${encodeURIComponent(back)}`
+    return rail
+      ? <Tooltip label="Sign in" withArrow position="right"><ActionIcon component="a" href={href} variant="light" size="lg" aria-label="Sign in"><IconLogin size={20} /></ActionIcon></Tooltip>
+      : <Button component="a" href={href} variant="light" fullWidth>Sign in</Button>
   }
+
+  const links = [
+    ...(competer ? [{ href: `${competer}/settings`, label: 'Account', icon: IconSettings }] : []),
+    { href: '/docs', label: 'Docs', icon: IconBook },
+  ]
 
   const initials = profile?.display_name
     ? profile.display_name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
     : '?'
 
+  const name = profile?.display_name ?? profile?.email ?? 'User'
+  const avatar = (
+    <Avatar src={profile?.avatar_url} alt={name} color="brand" radius="xl" size={rail ? 'md' : 32}>
+      {initials}
+    </Avatar>
+  )
+
   return (
-    <Menu shadow="md" width={200} position="bottom-end">
+    <Menu shadow="md" width={210} position={rail ? 'right-end' : 'top-start'} offset={rail ? 10 : 6} withinPortal>
       <Menu.Target>
-        <UnstyledButton>
-          <Group gap="xs">
-            <Avatar
-              src={profile?.avatar_url}
-              alt={profile?.display_name ?? 'User'}
-              color="brand"
-              radius="xl"
-              size="sm"
-            >
-              {initials}
-            </Avatar>
-            <Text size="sm" fw={500} visibleFrom="sm">
-              {profile?.display_name ?? profile?.email ?? 'User'}
-            </Text>
-            <IconChevronDown size={14} />
-          </Group>
-        </UnstyledButton>
+        {rail ? (
+          <Tooltip label={name} withArrow position="right">
+            <UnstyledButton aria-label={`Account menu: ${name}`} data-testid="user-menu">{avatar}</UnstyledButton>
+          </Tooltip>
+        ) : (
+          <UnstyledButton className="nav-user" aria-label={`Account menu: ${name}`} data-testid="user-menu">
+            <Group gap="sm" wrap="nowrap">
+              {avatar}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Text size="sm" fw={500} truncate>{name}</Text>
+                {profile?.display_name && profile.email && (
+                  <Text size="xs" c="dimmed" truncate>{profile.email}</Text>
+                )}
+              </div>
+              <IconSelector size={14} stroke={1.5} color="var(--text-dim)" />
+            </Group>
+          </UnstyledButton>
+        )}
       </Menu.Target>
 
       <Menu.Dropdown>
-        <Menu.Label>Account</Menu.Label>
+        <Menu.Label>Settings</Menu.Label>
+        {links.map(({ href, label, icon: Icon }) => (
+          <Menu.Item key={href} component={PanelLink} href={href} leftSection={<Icon size={14} />} onClick={onNavigate}>
+            {label}
+          </Menu.Item>
+        ))}
+        <Menu.Divider />
         <Menu.Item
           color="red"
           disabled={signingOut}

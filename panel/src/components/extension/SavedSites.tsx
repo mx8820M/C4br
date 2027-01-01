@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { Alert, Button, Card, Code, Group, Stack, Text } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconCloudDownload, IconCloudUpload } from '@tabler/icons-react'
+import { SectionHeader } from '@/components/ui/SectionHeader'
 import { batches } from '@/lib/outbound'
 import type { C4brClient } from '@/lib/c4br/client'
 
@@ -36,7 +37,7 @@ export function SavedSites({ client, allowedHosts, sessionLive }: { client: C4br
     setBusy(false)
     if (!res.ok) { notifications.show({ color: 'red', message: (await res.json()).error ?? 'Failed' }); return }
     void mutate()
-    notifications.show({ color: 'green', message: `Saved ${allowedHosts.length} ${allowedHosts.length === 1 ? 'site' : 'sites'} to your account.` })
+    notifications.show({ color: 'teal', message: `Saved ${allowedHosts.length} ${allowedHosts.length === 1 ? 'site' : 'sites'} to your account.` })
   }
 
   async function forget() {
@@ -67,12 +68,14 @@ export function SavedSites({ client, allowedHosts, sessionLive }: { client: C4br
   }
 
   return (
-    <Card withBorder>
+    <Card withBorder p="lg">
       <Stack gap="sm">
-        <Text fw={600}>Saved to your account</Text>
-        <Text size="sm" c="dimmed">So you needn&apos;t allow each site again after a reinstall or in another browser. Only the hostnames are saved, and only when you click Save.</Text>
+        <SectionHeader
+          title="Saved to your account"
+          description="So you needn't allow each site again after a reinstall or in another browser. Only the hostnames are saved, and only when you click Save."
+        />
         {error && <Alert color="red">{String(error.message ?? error)}</Alert>}
-        {saved.length ? <Group gap={6}>{saved.map((s) => <Code key={s.host} c={allowedHosts.includes(s.host) ? undefined : 'dimmed'}>{s.host}</Code>)}</Group> : <Text size="sm" c="dimmed">Nothing saved yet.</Text>}
+        {saved.length ? <Group gap="xs">{saved.map((s) => <Code key={s.host} c={allowedHosts.includes(s.host) ? undefined : 'dimmed'}>{s.host}</Code>)}</Group> : <Text size="sm" c="dimmed">Nothing saved yet.</Text>}
         <Group>
           <Button variant="default" leftSection={<IconCloudUpload size={16} />} loading={busy} disabled={!allowedHosts.length} onClick={() => void save()}>Save my sites</Button>
           <Button leftSection={<IconCloudDownload size={16} />} loading={busy} disabled={!missing.length || !sessionLive} onClick={() => void restore()}>
