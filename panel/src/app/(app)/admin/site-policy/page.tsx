@@ -3,10 +3,11 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import {
-  Alert, Anchor, Badge, Button, Card, Checkbox, Code, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea,
+  Alert, Anchor, Badge, Button, Card, Checkbox, Code, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea, Title,
 } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { IconPlus } from '@tabler/icons-react'
+import { InfoTip } from '@/components/ui/InfoTip'
 import { PageHeader } from '@/components/ui/PageHeader'
 import type { PolicyEntry, PolicyHistory } from '@/types/database'
 
@@ -72,10 +73,10 @@ export default function SitePolicyPage() {
   const set = (patch: Partial<Form>) => setEditing((e) => (e ? { ...e, form: { ...e.form, ...patch } } : e))
 
   return (
-    <Stack maw={1000}>
+    <Stack gap="lg" maw={1000}>
       <PageHeader
         title="Site policy"
-        description={<>The live list the extension fetches every 48 hours from <Code>/api/public/site-policy</Code>. It can only block or tighten; raising a limit needs a new extension release.</>}
+        description={<>The live list the extension fetches every 48 hours. It can only block or tighten; raising a limit needs a new extension release.<InfoTip>The extension reads it from /api/public/site-policy.</InfoTip></>}
         action={<Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ id: null, form: EMPTY })}>Add a site</Button>}
       />
       {error && <Alert color="red">{String(error.message ?? error)}</Alert>}
@@ -87,7 +88,8 @@ export default function SitePolicyPage() {
       )}
 
       <Card withBorder p={0}>
-        <Table striped highlightOnHover>
+        <Table.ScrollContainer minWidth={640}>
+        <Table highlightOnHover verticalSpacing="sm" horizontalSpacing="md">
           <Table.Thead>
             <Table.Tr><Table.Th>Hostname</Table.Th><Table.Th>Rule</Table.Th><Table.Th>Note</Table.Th><Table.Th /></Table.Tr>
           </Table.Thead>
@@ -98,7 +100,7 @@ export default function SitePolicyPage() {
                 <Table.Td>
                   <Group gap={4}>
                     {e.blocked && <Badge color="red" variant="light">blocked</Badge>}
-                    {e.max_grade !== null && <Badge variant="light">G{e.max_grade} max</Badge>}
+                    {e.max_grade !== null && <Badge variant="light" color="gray">G{e.max_grade} max</Badge>}
                     {e.daily_cap !== null && <Badge variant="light" color="gray">{e.daily_cap}/day</Badge>}
                     {e.min_spacing_seconds !== null && <Badge variant="light" color="gray">{e.min_spacing_seconds}s apart</Badge>}
                   </Group>
@@ -117,11 +119,13 @@ export default function SitePolicyPage() {
             )}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       </Card>
 
-      <Text fw={600} mt="md">Recent changes</Text>
+      <Title order={4}>Recent changes</Title>
       <Card withBorder p={0}>
-        <Table>
+        <Table.ScrollContainer minWidth={640}>
+        <Table verticalSpacing="sm" horizontalSpacing="md">
           <Table.Tbody>
             {data?.history.map((h) => (
               <Table.Tr key={h.id}>
@@ -133,6 +137,7 @@ export default function SitePolicyPage() {
             ))}
           </Table.Tbody>
         </Table>
+        </Table.ScrollContainer>
       </Card>
 
       <Modal opened={!!editing} onClose={() => setEditing(null)} title={editing?.id ? 'Edit entry' : 'Add a site'}>

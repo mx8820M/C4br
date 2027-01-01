@@ -43,10 +43,16 @@ These files are byte-for-byte the same in C4ext (its CI diffs them against this 
 `main`). Change them here and there in one pair of PRs: `src/lib/panel-apps.ts`,
 `src/lib/c4br/client.ts`, `src/lib/c4br/useExtension.ts`, `src/lib/site-policy/index.ts`,
 `src/lib/server/site-policy.ts`, `src/lib/supabase/{admin,client,cookies,server}.ts`,
-`src/lib/auth/{admin,require-admin,session}.ts`, `src/lib/competer.ts`,
-`src/components/layout/{AppShell,AppSwitch,PanelLink,Sidebar,UserMenu}.tsx`,
-`src/components/providers/AuthProvider.tsx`, `src/components/ui/PageHeader.tsx`,
-`src/hooks/useCurrentUser.ts`, `src/theme.ts`.
+`src/lib/auth/{admin,require-admin,session}.ts`, `src/lib/{competer,video-url}.ts`,
+`src/components/layout/{AppShell,AppSwitch,PanelLink,ProviderLogo,ScrambleText,Sidebar,SidebarFooter,SideMenu,SideMenuFooter,UserMenu}.tsx`,
+`src/components/providers/{AuthProvider,ThemeProvider}.tsx`,
+`src/components/ui/{InfoTip,PageHeader,SectionHeader,TapTip}.tsx`,
+`src/hooks/{useCurrentUser,useNavSummary}.ts`, `src/lib/nav/{connections,count,counts,menu,summary}.ts`,
+`src/lib/ui/{scramble,tone}.ts`, `src/app/globals.css`, `src/theme.ts`.
+
+The look (theme, styles, small components) is C422's, and the side menu is the same component as in
+CompeteR-TG. The menu's pages are `src/lib/nav/menu.ts`; its numbers and connections come from C4ext's
+`GET /api/nav/summary`, so a panel running alone shows the menu without them.
 
 ## Deploy
 

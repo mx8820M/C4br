@@ -19,18 +19,107 @@ body {
   --brand-gradient: linear-gradient(120deg, var(--brand-green) 0%, var(--brand-cyan) 100%);
 }
 
-[data-mantine-color-scheme='light'] {
-  --mantine-color-body: #f6f8f8;
-  --surface: #ffffff;
-  --surface-border: rgba(5, 10, 14, 0.08);
-  --text-dim: #5d6e7a;
+/* The surface and text colours per colour scheme are in src/theme.ts (cssVariablesResolver). */
+:root {
+  --text-dim: var(--mantine-color-dimmed);
 }
 
-[data-mantine-color-scheme='dark'] {
-  --mantine-color-body: #050a0e;
-  --surface: #0d1620;
-  --surface-border: rgba(255, 255, 255, 0.08);
-  --text-dim: #97a3ad;
+/* ---- Surfaces: white cards, menu and header on a light grey page ---- */
+.mantine-Paper-root,
+.mantine-Card-root,
+.mantine-AppShell-header,
+.mantine-AppShell-navbar,
+.mantine-Modal-header,
+.mantine-Drawer-header {
+  background-color: var(--surface);
+}
+.mantine-Paper-root[data-with-border] {
+  border-color: var(--surface-border);
+}
+/* A quiet box inside a card, and the tray behind a board's column: no frame of its own. */
+.sunken {
+  background-color: var(--surface-sunken);
+  border-radius: var(--mantine-radius-md);
+}
+
+/* ---- Type: serif page titles; digits of equal width where numbers are compared ---- */
+.mantine-Title-root:is([data-order='1'], [data-order='2']) {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+}
+.mantine-Table-table,
+.mantine-Badge-root,
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+/* The one number a card is about. */
+.key-number {
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Nothing too small to read: Mantine writes explanations at 10px and small tags at 9px ---- */
+.mantine-InputWrapper-description,
+.mantine-InputWrapper-error,
+.mantine-Checkbox-description,
+.mantine-Switch-description,
+.mantine-Radio-description {
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.4;
+}
+.mantine-Badge-root {
+  --badge-fz-xs: 10px;
+  --badge-fz-sm: 11px;
+  --badge-height-xs: 18px;
+  --badge-height-sm: 20px;
+  --badge-height-md: 22px;
+}
+
+/* ---- Lists: the dot stands outside the text, and long lines stay inside the card ---- */
+.mantine-List-root {
+  list-style-position: outside;
+  padding-inline-start: 18px;
+}
+.mantine-List-item {
+  white-space: normal;
+}
+.mantine-List-itemWrapper {
+  display: inline;
+}
+
+/* ---- One stroke width for every icon (Tabler's own is 2) ---- */
+.tabler-icon[stroke-width='2'],
+.tabler-icon[stroke-width='1.5'],
+.tabler-icon[stroke-width='1.6'] {
+  stroke-width: 1.75;
+}
+
+/* Mantine writes coloured menu items (Delete, Sign out) in shade 6, too pale to read. */
+.mantine-Menu-item[style*='red-6'] {
+  color: var(--mantine-color-red-text);
+}
+
+/* ---- Inner corners: the outer radius minus the padding between them ---- */
+.mantine-SegmentedControl-indicator,
+.mantine-SegmentedControl-label,
+.mantine-Menu-item,
+.mantine-Select-option,
+.mantine-MultiSelect-option,
+.mantine-Autocomplete-option,
+.mantine-TagsInput-option {
+  border-radius: var(--mantine-radius-xs);
+}
+
+/* In dark mode an empty checkbox had the card's own colour and an edge nobody could see. */
+[data-mantine-color-scheme='dark'] .mantine-Checkbox-input:not(:checked, [data-indeterminate]) {
+  border-color: var(--mantine-color-dimmed);
+}
+/* The tick in a checkbox is written on the filled colour, like the text of a button. */
+.mantine-Checkbox-root {
+  --checkbox-icon-color: var(--on-brand);
 }
 
 /* ---- Mono label / eyebrow utility (matches the brand's static surfaces) ---- */
@@ -66,7 +155,6 @@ body {
   height: 20px;
   border-radius: 50%;
   background: var(--brand-gradient);
-  box-shadow: 0 0 14px rgba(56, 211, 153, 0.4);
   position: relative;
   flex-shrink: 0;
 }
@@ -75,5 +163,287 @@ body {
   position: absolute;
   inset: 5px;
   border-radius: 50%;
+  background: var(--surface);
+}
+
+/* ---- Side panel (src/components/layout/Sidebar.tsx, SidebarFooter.tsx) ---- */
+
+/* The panel narrows to the icon rail and back smoothly (Mantine animates the page's padding). */
+.nav-panel {
+  transition-property: transform, top, height, width;
+}
+
+/* A section's pages hang off a thin guide line, like a tree. */
+.nav-tree {
+  position: relative;
+  margin-left: 21px;
+  padding-left: 10px;
+  border-left: 1px solid var(--mantine-color-default-border);
+}
+.nav-tree-item {
+  position: relative;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.nav-tree-item::before {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  width: 7px;
+  height: 1px;
+  background: var(--mantine-color-default-border);
+}
+
+/* The number at the end of a row: quiet, unless it waits on the user. */
+.nav-count {
+  font-family: var(--font-mono), monospace;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.nav-count-attention {
+  padding: 3px 5px;
+  border-radius: 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  background: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+}
+/* After a section opens, its numbers fade in once each name has decoded. */
+.nav-count-fade {
+  animation: nav-count-in 220ms ease-out both;
+}
+@keyframes nav-count-in {
+  from { opacity: 0; transform: translateX(-3px); }
+  to   { opacity: 1; transform: none; }
+}
+/* Wraps exactly like the settled name, so nothing jumps when it settles. */
+.nav-scramble {
+  white-space: pre-wrap;
+}
+
+/* The AI & integrations card at the bottom. */
+.nav-card {
+  background: var(--mantine-color-default);
+}
+.nav-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+.nav-card-row:hover,
+.nav-user:hover {
+  background: var(--mantine-color-default-hover);
+}
+.nav-integration {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--mantine-color-default-border);
   background: var(--mantine-color-body);
+}
+.nav-integration-off {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+.nav-integration-check,
+.nav-integration-dot {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--mantine-color-default);
+  color: #fff;
+}
+.nav-integration-check {
+  background: var(--mantine-color-brand-filled);
+}
+.nav-integration-dot {
+  background: var(--mantine-color-orange-6);
+}
+.nav-user {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-count-fade {
+    animation: none;
+  }
+}
+
+/* What is worth knowing but not worth a tag: one quiet line, parted by dots. */
+.meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.6;
+  color: var(--mantine-color-dimmed);
+  font-variant-numeric: tabular-nums;
+}
+.meta-line:empty {
+  display: none;
+}
+.meta-line > *:not(:last-child)::after {
+  content: '\00B7';
+  margin-left: 8px;
+  color: var(--mantine-color-dimmed);
+}
+
+/* ---- Section and page heads (src/components/ui/SectionHeader.tsx, PageHeader.tsx) ---- */
+
+/* Text first, buttons beside it; on a phone the buttons move below. */
+.section-header-text {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+/* The required star stays beside a label that is a row of its own. */
+.mantine-InputWrapper-label:has(> .mantine-Group-root) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Menu rows inside a page (Docs) are rounded like every other row. */
+.mantine-NavLink-root {
+  border-radius: var(--mantine-radius-md);
+}
+/* A long tab name wraps rather than making the page wider. */
+.mantine-Tabs-tab {
+  max-width: 100%;
+  white-space: normal;
+}
+/* A count inside a tab sits on the label's line. */
+.mantine-Tabs-tabLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The ⓘ is small to look at and big enough to tap. */
+.info-tip {
+  position: relative;
+  overflow: visible;
+}
+/* At the end of a text it hangs into the margin, so it hardly ever wraps to a line alone.
+   12px plus the 4px it is wider to tap: never past the page's own 16px of padding. */
+.mantine-Text-root > .info-tip:last-child {
+  margin-inline-end: -12px;
+}
+.info-tip::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+/* A text or tag with a tooltip that also opens on a tap (TapTip). */
+.tap-tip {
+  cursor: help;
+}
+/* A switched-off button swallows the tap; its explanation is exactly what is wanted then. */
+.tap-tip :disabled {
+  pointer-events: none;
+}
+
+/* Items of one list inside a card: a hairline between them instead of a frame around each. */
+.list-row {
+  padding-block: 12px;
+}
+.list-row:first-child {
+  padding-top: 0;
+}
+.list-row:last-child {
+  padding-bottom: 0;
+}
+.list-row + .list-row {
+  border-top: 1px solid var(--surface-border);
+}
+.list-row-muted {
+  opacity: 0.5;
+}
+
+/* A quiet button that is off stays quiet: Mantine paints it grey. */
+.mantine-ActionIcon-root[data-variant='subtle'][data-disabled],
+.mantine-Button-root[data-variant='subtle'][data-disabled] {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Fields side by side: their boxes line up, whether a field has an explanation or not. */
+.field-row {
+  align-items: end;
+}
+
+/* A board: each column is a light tray, its cards lie in it (12 outside, 8 of padding, 6 inside). */
+.board-column {
+  padding: 8px;
+  min-height: 160px;
+  background-color: var(--surface-sunken);
+  border-radius: var(--mantine-radius-lg);
+}
+.board-column-over {
+  outline: 2px solid var(--mantine-color-brand-filled);
+  outline-offset: -2px;
+}
+
+/* A switch with long names scrolls inside its own frame on a phone instead of being cut off. */
+.mantine-SegmentedControl-root {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mantine-SegmentedControl-control {
+  flex-shrink: 0;
+}
+
+/* A list whose rows are links: no card around each. */
+.row-link {
+  display: block;
+  padding: 8px;
+  margin-inline: -8px;
+  border-radius: var(--mantine-radius-sm);
+}
+.row-link:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+/* ---- This app's own additions: everything above is C422's file ---- */
+
+/* A tag in a table says its whole word; the table scrolls instead. */
+.mantine-Table-td .mantine-Badge-root {
+  width: max-content;
+  max-width: none;
+  flex-shrink: 0;
+}
+/* Somebody else's words, quoted. */
+.quote {
+  padding: 8px 12px;
+  background-color: var(--surface-sunken);
+  border-radius: var(--mantine-radius-md);
+  overflow-wrap: anywhere;
+}
+/* A card that is a link as a whole. */
+.card-link {
+  color: inherit;
+  text-decoration: none;
+}
+.card-link:hover {
+  border-color: var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default-hover);
 }

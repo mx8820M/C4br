@@ -1,8 +1,9 @@
 'use client'
 
-import { Alert, Anchor, Badge, Button, Card, Code, Group, List, Stack, Text } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Card, Code, Group, List, Stack, Text, Title } from '@mantine/core'
 import { IconPlugConnected, IconPuzzle, IconRefresh } from '@tabler/icons-react'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { SectionHeader } from '@/components/ui/SectionHeader'
 import { useExtension } from '@/lib/c4br/useExtension'
 import { SavedSites } from '@/components/extension/SavedSites'
 
@@ -18,7 +19,7 @@ export default function ExtensionPage() {
   const { state, refresh, connect, connecting, message, client } = useExtension()
 
   return (
-    <Stack maw={760}>
+    <Stack gap="lg" maw={760}>
       <PageHeader
         title="Browser extension"
         description="C4br fills in drafts you approved, only on the sites you allow, and logs everything it does. It is open source."
@@ -28,9 +29,9 @@ export default function ExtensionPage() {
       {state.status === 'checking' && <Text c="dimmed">Looking for the extension…</Text>}
 
       {state.status === 'missing' && (
-        <Card withBorder>
+        <Card withBorder p="lg">
           <Stack gap="sm">
-            <Group gap="xs"><IconPuzzle size={18} /><Text fw={600}>No answer from the extension on this page</Text></Group>
+            <SectionHeader icon={<IconPuzzle size={16} />} title="No answer from the extension on this page" />
             <Text size="sm">Either it isn&apos;t installed in this browser, or this site isn&apos;t connected yet:</Text>
             <List size="sm" spacing={4}>
               <List.Item>Install it: <Anchor href={`${REPO}/releases/latest/download/c4br-firefox.xpi`}>Firefox</Anchor> · <Anchor href={`${REPO}/releases/latest/download/c4br-chrome.zip`}>Chrome, Edge, Brave</Anchor> (unzip, then Load unpacked). Step by step: <Anchor href={`${REPO}/blob/main/docs/INSTALL.md`} target="_blank">install guide</Anchor>.</List.Item>
@@ -47,17 +48,17 @@ export default function ExtensionPage() {
       )}
 
       {(state.status === 'ready' || state.status === 'off') && (
-        <Card withBorder>
+        <Card withBorder p="lg">
           <Stack gap="sm">
-            <Group justify="space-between">
-              <Group gap="xs"><IconPuzzle size={18} /><Text fw={600}>C4br {state.hello.version}</Text></Group>
-              <Badge color={state.status === 'ready' ? 'green' : 'orange'} variant="light">{state.status === 'ready' ? 'on' : 'off'}</Badge>
-            </Group>
+            <SectionHeader
+              icon={<IconPuzzle size={16} />} title={`C4br ${state.hello.version}`}
+              badge={<Badge color={state.status === 'ready' ? 'teal' : 'orange'} variant="light">{state.status === 'ready' ? 'on' : 'off'}</Badge>}
+            />
 
             {state.hello.session ? (
               <>
                 <Text size="sm">Connected until {new Date(state.hello.session.expiresAt).toLocaleString()}. This panel may:</Text>
-                <List size="sm" spacing={2}>
+                <List size="sm" spacing={4}>
                   {state.hello.session.capabilities.map((c) => <List.Item key={c}>{CAP_LABEL[c] ?? c}</List.Item>)}
                 </List>
               </>
@@ -69,9 +70,9 @@ export default function ExtensionPage() {
             )}
             {message && <Text size="sm" c="dimmed">{message}</Text>}
 
-            <Text size="sm" fw={500} mt="xs">Sites you allowed</Text>
+            <Title order={5} mt="xs">Sites you allowed</Title>
             {state.hello.allowedHosts.length ? (
-              <Group gap={6}>{state.hello.allowedHosts.map((h) => <Code key={h}>{h}</Code>)}</Group>
+              <Group gap="xs">{state.hello.allowedHosts.map((h) => <Code key={h}>{h}</Code>)}</Group>
             ) : (
               <Text size="sm" c="dimmed">None yet. You add sites one at a time, in the extension.</Text>
             )}
